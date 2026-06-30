@@ -32,8 +32,14 @@
       "@iconcat/extractor": [
         "../../packages/extractor/src"
       ],
+      "@iconcat/tailwind": [
+        "../../packages/tailwind/src/plugin.ts"
+      ],
       "@iconcat/tailwind/catalog-css": [
         "../../packages/tailwind/src/catalog-css.ts"
+      ],
+      "@iconcat/tailwind/config": [
+        "../../packages/tailwind/src/config.ts"
       ],
       "@iconcat/presets": [
         "../../packages/presets/src"

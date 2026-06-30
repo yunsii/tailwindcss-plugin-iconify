@@ -5,6 +5,8 @@ import { nextPages } from '@iconcat/presets'
 import { createIconcatCSSArtifact } from '@iconcat/tailwind/catalog-css'
 import { createEsbuildBundler, defineIconcatConfig } from 'iconcat'
 
+import iconcatIcons from './iconcat.icons'
+
 const isPageMode = process.env.ICONCAT_MODE === 'page'
 const iconcatDir = isPageMode ? '.iconcat/page-mode' : '.iconcat'
 const iconcatCSSPublicPath = createNextIconcatPublicPath({
@@ -24,11 +26,13 @@ export default defineIconcatConfig({
         ...nextPagesEntries.filter((entry) => entry !== 'src/pages/_app.tsx'),
       ],
   output: `${iconcatDir}/catalog.json`,
+  extractors: iconcatIcons.extractor,
   bundler: createEsbuildBundler({
     includeDeps: ['@iconcat/example-fixtures'],
   }),
   artifacts: [
     createIconcatCSSArtifact({
+      ...iconcatIcons.css,
       artifactMode: isPageMode ? 'page' : 'global',
       output: `${iconcatDir}/iconcat.[hash].css`,
       manifest: `${iconcatDir}/manifest.json`,

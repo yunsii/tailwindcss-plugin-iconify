@@ -43,6 +43,16 @@
         "default": "./dist/catalog-css.cjs"
       }
     },
+    "./config": {
+      "import": {
+        "types": "./dist/config.d.mts",
+        "default": "./dist/config.mjs"
+      },
+      "require": {
+        "types": "./dist/config.d.cts",
+        "default": "./dist/config.cjs"
+      }
+    },
     "./*": "./*",
     "./local-icon-sets": {
       "import": {

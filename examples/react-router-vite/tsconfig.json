@@ -13,7 +13,9 @@
       "@iconcat/core": ["../../packages/core/src"],
       "@iconcat/extractor": ["../../packages/extractor/src"],
       "@iconcat/extractor/vite": ["../../packages/extractor/src/vite.ts"],
+      "@iconcat/tailwind": ["../../packages/tailwind/src/plugin.ts"],
       "@iconcat/tailwind/catalog-css": ["../../packages/tailwind/src/catalog-css.ts"],
+      "@iconcat/tailwind/config": ["../../packages/tailwind/src/config.ts"],
       "@iconcat/presets": ["../../packages/presets/src"],
       "@iconcat/example-fixtures": ["../../fixtures/example-fixtures/src"],
       "@iconcat/example-fixtures/*": ["../../fixtures/example-fixtures/src/*"]

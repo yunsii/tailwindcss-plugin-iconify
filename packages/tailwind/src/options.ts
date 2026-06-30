@@ -14,7 +14,10 @@ export interface IconcatTailwindCommonOptions
  */
 export interface StaticIconsOptions
   extends IconcatTailwindCommonOptions,
-  IconCSSIconSetOptions {}
+  IconCSSIconSetOptions {
+  /** Class prefix */
+  prefix?: string
+}
 
 /**
  * Options for runtime icon class names

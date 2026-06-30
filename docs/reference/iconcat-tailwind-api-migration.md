@@ -75,6 +75,39 @@ export default {
 `icons()` is the normal Tailwind entry. It supports runtime classes like
 `icon-[mdi-light--home]` and optional static classes from `static`.
 
+When a project also uses Iconcat extraction, keep Tailwind icon options in a
+small shared config file instead of duplicating them in both `tailwind.config`
+and `iconcat.config`:
+
+```ts
+// iconcat.icons.ts
+import { defineIconcatTailwindIcons } from '@iconcat/tailwind/config'
+
+export default defineIconcatTailwindIcons({
+  prefix: 'icon',
+  static: {
+    'mdi-light': ['home', 'cog'],
+  },
+})
+```
+
+Then consume the Tailwind-facing options from Tailwind:
+
+```ts
+// tailwind.config.ts
+import { icons } from '@iconcat/tailwind'
+
+import iconcatIcons from './iconcat.icons'
+
+export default {
+  plugins: [icons(iconcatIcons.tailwind)],
+}
+```
+
+The same shared config also exposes Iconcat extractor and CSS artifact options,
+so the icon class prefix and legal icon sets stay aligned during production
+extraction.
+
 Use the split APIs only when the project needs a narrower contract:
 
 ```ts
@@ -136,13 +169,17 @@ Create an Iconcat config:
 import { createIconcatCSSArtifact } from '@iconcat/tailwind/catalog-css'
 import { defineIconcatConfig } from 'iconcat'
 
+import iconcatIcons from './iconcat.icons'
+
 export default defineIconcatConfig({
   entries: [
     { file: 'src/app/layout.tsx', scope: 'global', priority: true },
     { file: 'src/app/page.tsx', scope: 'page' },
   ],
+  extractors: iconcatIcons.extractor,
   artifacts: [
     createIconcatCSSArtifact({
+      ...iconcatIcons.css,
       mode: 'page',
       output: '.iconcat/iconcat.[hash].css',
       manifest: '.iconcat/manifest.json',

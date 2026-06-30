@@ -49,6 +49,33 @@ describe('entry graph extraction', () => {
     ])
   })
 
+  it('adds content-scanned icons as global entries', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-content-entries-${process.pid}`)
+
+    await rm(cwd, { force: true, recursive: true })
+    await mkdir(resolve(cwd, 'src'), { recursive: true })
+    await writeFile(
+      resolve(cwd, 'src/page.tsx'),
+      'export default function Page() { return <span className="icon-[mdi-light--home]" /> }\n',
+    )
+    await writeFile(
+      resolve(cwd, 'src/content-only.tsx'),
+      'export function ContentOnly() { return <span className="icon-[mdi-light--account]" /> }\n',
+    )
+
+    const result = await extractIconCatalog({
+      cwd,
+      entries: ['src/page.tsx'],
+      content: ['src/**/*.tsx'],
+    })
+
+    expect(result.catalog.icons).toEqual({
+      'mdi-light': ['account', 'home'],
+    })
+    expect(result.catalog.entries?.['src/content-only.tsx']?.scope).toBe('global')
+    expect(result.catalog.entries?.['src/page.tsx']?.scope).toBeUndefined()
+  })
+
   it('keeps priority metadata for object entries', async () => {
     const result = await extractIconCatalog({
       cwd: resolve(__dirname, 'fixtures/basic'),
@@ -213,6 +240,194 @@ describe('entry graph extraction', () => {
     })
 
     expect(result.catalog.icons).toEqual({})
+  })
+
+  it('can disable broad string literal extraction', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-string-literals-disabled-${process.pid}`)
+
+    await rm(cwd, { force: true, recursive: true })
+    await mkdir(resolve(cwd, 'src'), { recursive: true })
+    await writeFile(
+      resolve(cwd, 'src/page.tsx'),
+      [
+        'import { defineIconcatIcons } from "iconcat"',
+        'export const eventName = "chat:add-to-chat"',
+        'export const allowed = defineIconcatIcons(["mdi-light:home"])',
+        'export default function Page() {',
+        '  return <span className="icon-[line-md--loading-loop]" />',
+        '}',
+      ].join('\n'),
+    )
+
+    const result = await extractIconCatalog({
+      cwd,
+      entries: ['src/page.tsx'],
+      extractors: {
+        stringLiterals: false,
+      },
+    })
+
+    expect(result.catalog.icons).toEqual({
+      'line-md': ['loading-loop'],
+      'mdi-light': ['home'],
+    })
+  })
+
+  it('extracts Tailwind icon classes for configured class prefixes', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-tailwind-icon-classes-${process.pid}`)
+
+    await rm(cwd, { force: true, recursive: true })
+    await mkdir(resolve(cwd, 'src'), { recursive: true })
+    await writeFile(
+      resolve(cwd, 'src/page.tsx'),
+      [
+        'export default function Page() {',
+        '  return (',
+        '    <div>',
+        '      <span className="hover:i-cus--pol-play group-hover:!i-com--x" />',
+        '      <span className="rtl:i-com--left ltr:i-com--right" />',
+        '      <span className="i-[svg-spinners--180-ring-with-bg]" />',
+        '    </div>',
+        '  )',
+        '}',
+      ].join('\n'),
+    )
+
+    const result = await extractIconCatalog({
+      cwd,
+      entries: ['src/page.tsx'],
+      extractors: {
+        classPrefixes: ['i'],
+        stringLiterals: false,
+      },
+    })
+
+    expect(result.catalog.icons).toEqual({
+      'com': ['left', 'right', 'x'],
+      'cus': ['pol-play'],
+      'svg-spinners': ['180-ring-with-bg'],
+    })
+  })
+
+  it('extracts only complete Tailwind icon candidates that match configured class prefixes', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-tailwind-static-candidates-${process.pid}`)
+
+    await rm(cwd, { force: true, recursive: true })
+    await mkdir(resolve(cwd, 'src'), { recursive: true })
+    await writeFile(
+      resolve(cwd, 'src/page.tsx'),
+      [
+        'export default function Page({ id }: { id: string }) {',
+        '  const suffix = "play"',
+        '  const docs = "helpers mention icon (`icon`) but this is prose"',
+        '  return (',
+        '    <div>',
+        '      <span className="before:i-cus--pol-play i-[com--x]" />',
+        '      <span className="icon-com--ignored" />',
+        '      <span className={`i-cus--pol-${suffix' + '}`} />',
+        '      <input name={`prompt_input_form_${id' + '}`} />',
+        '      <span data-icon={`i-com--${suffix' + '}`} />',
+        '      <span className="i-com--right" />',
+        '    </div>',
+        '  )',
+        '}',
+      ].join('\n'),
+    )
+
+    const result = await extractIconCatalog({
+      cwd,
+      entries: ['src/page.tsx'],
+      extractors: {
+        classPrefixes: ['i'],
+        stringLiterals: false,
+      },
+    })
+
+    expect(result.catalog.icons).toEqual({
+      com: ['right', 'x'],
+      cus: ['pol-play'],
+    })
+    expect(result.diagnostics).toEqual([])
+  })
+
+  it('uses configured Tailwind icon class prefixes when matching candidates', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-tailwind-prefix-candidates-${process.pid}`)
+
+    await rm(cwd, { force: true, recursive: true })
+    await mkdir(resolve(cwd, 'src'), { recursive: true })
+    await writeFile(
+      resolve(cwd, 'src/page.tsx'),
+      [
+        'export default function Page() {',
+        '  return (',
+        '    <div>',
+        '      <span className="icon-com--left hover:icon-[cus--pol-play]" />',
+        '      <span className="i-com--right" />',
+        '    </div>',
+        '  )',
+        '}',
+      ].join('\n'),
+    )
+
+    const result = await extractIconCatalog({
+      cwd,
+      entries: ['src/page.tsx'],
+      extractors: {
+        classPrefixes: ['icon'],
+        stringLiterals: false,
+      },
+    })
+
+    expect(result.catalog.icons).toEqual({
+      com: ['left'],
+      cus: ['pol-play'],
+    })
+  })
+
+  it('filters extracted icons through configured icon sets', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-tailwind-icon-set-filter-${process.pid}`)
+
+    await rm(cwd, { force: true, recursive: true })
+    await mkdir(resolve(cwd, 'src'), { recursive: true })
+    await writeFile(
+      resolve(cwd, 'src/page.tsx'),
+      [
+        'export default function Page() {',
+        '  return (',
+        '    <div>',
+        '      <span className="i-cus--pol-play i-cus--pol-missing" />',
+        '      <span className="i-com--left" />',
+        '    </div>',
+        '  )',
+        '}',
+      ].join('\n'),
+    )
+
+    const result = await extractIconCatalog({
+      cwd,
+      entries: ['src/page.tsx'],
+      extractors: {
+        classPrefixes: ['i'],
+        iconSets: {
+          com: true,
+          cus: {
+            icons: {
+              'pol-play': {},
+            },
+          },
+        },
+        stringLiterals: false,
+      },
+    })
+
+    expect(result.catalog.icons).toEqual({
+      com: ['left'],
+      cus: ['pol-play'],
+    })
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      message: 'Unknown icon "cus:pol-missing" was ignored.',
+      severity: 'warning',
+    }))
   })
 
   it('keeps reachable icon catalog parity between esbuild and rolldown', async () => {

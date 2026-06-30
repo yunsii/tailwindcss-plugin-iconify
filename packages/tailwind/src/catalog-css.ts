@@ -49,6 +49,8 @@ export function generateIconcatCSS(
   options: StaticIconsOptions = {},
 ) {
   const icons = normalizeCatalogInput(catalog)
+  const classPrefix = options.prefix || 'icon'
+  const iconSelector = `.${classPrefix}-\\[{prefix}--{name}\\]`
 
   return Object.entries(icons)
     .map(([prefix, names]) => {
@@ -56,7 +58,7 @@ export function generateIconcatCSS(
 
       return getIconsCSS(iconSet, names, {
         ...options,
-        iconSelector: '.icon-\\[{prefix}--{name}\\]',
+        iconSelector,
       }).trim()
     })
     .filter(Boolean)

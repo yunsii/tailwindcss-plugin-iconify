@@ -22,6 +22,13 @@ export {
   generateIconcatCSS,
 } from './catalog-css'
 export type { IconcatCSSArtifact, IconcatCSSArtifactInput, IconcatCSSArtifactOptions } from './catalog-css'
+export { defineIconcatTailwindIcons } from './config'
+export type {
+  IconcatTailwindExtractorIconSet,
+  IconcatTailwindExtractorOptions,
+  IconcatTailwindIconsConfig,
+  IconcatTailwindIconsPreset,
+} from './config'
 export { optimizeIconSet } from './helpers/icon-set'
 
 /**

@@ -2,6 +2,7 @@ import type { IconcatDiagnostic } from '@iconcat/core'
 
 export interface IconcatConfig {
   cwd?: string
+  content?: string[]
   entries?: Array<string | IconcatConfigEntry>
   output?: string
   presets?: IconcatPreset[]
@@ -37,7 +38,18 @@ export interface IconcatExtractorOptions {
   classPrefixes?: string[]
   componentNames?: string[]
   functionNames?: string[]
+  iconcatDefinitions?: boolean
+  iconSets?: Record<string, IconcatExtractorIconSet>
+  stringLiterals?: boolean
 }
+
+export type IconcatExtractorIconSet
+  = | true
+    | string[]
+    | {
+      aliases?: Record<string, unknown>
+      icons?: Record<string, unknown>
+    }
 
 export interface IconcatBundler {
   name: string

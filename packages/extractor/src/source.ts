@@ -8,7 +8,7 @@ import {
 
 import type { IconcatCatalogIcons, IconcatDiagnostic } from '@iconcat/core'
 
-import type { IconcatExtractorOptions } from './config'
+import type { IconcatExtractorIconSet, IconcatExtractorOptions } from './config'
 
 export interface ExtractSourceIconsResult {
   icons: IconcatCatalogIcons
@@ -22,21 +22,24 @@ export function extractSourceIcons(
 ): ExtractSourceIconsResult {
   const iconMaps = [
     extractClassIcons(code, options),
-    extractStringLiteralIcons(code),
-    extractDefinedIconcatIcons(code),
+    ...(options.stringLiterals === false ? [] : [extractStringLiteralIcons(code)]),
+    ...(options.iconcatDefinitions === false ? [] : [extractDefinedIconcatIcons(code)]),
   ]
   const diagnostics: IconcatDiagnostic[] = []
+  const invalidIcons: string[] = []
 
-  detectDynamicIconExpressions(code).forEach((message) => {
+  const icons = filterValidIcons(mergeCatalogIcons(...iconMaps), options, invalidIcons)
+
+  invalidIcons.forEach((icon) => {
     diagnostics.push({
       severity: 'warning',
-      message,
+      message: `Unknown icon "${icon}" was ignored.`,
       file,
     })
   })
 
   return {
-    icons: mergeCatalogIcons(...iconMaps),
+    icons,
     diagnostics,
   }
 }
@@ -46,18 +49,85 @@ function extractClassIcons(
   options: IconcatExtractorOptions,
 ): IconcatCatalogIcons {
   const prefixes = options.classPrefixes || ['icon']
-  const matches = code.matchAll(/(?:^|[\s"'`])([\w-]+-\[[^\]]+\]|icon--[\w-]+--[\w-]+)/g)
   const found: string[] = []
 
-  for (const match of matches) {
-    const value = match[1]
-    const prefix = value.includes('-[') ? value.split('-[')[0] : 'icon'
-    if (prefixes.includes(prefix)) {
-      found.push(value)
+  for (const token of extractTailwindCandidates(code)) {
+    const parsed = parseClassIconToken(token, prefixes)
+    if (parsed) {
+      found.push(`${parsed.prefix}:${parsed.name}`)
     }
   }
 
   return iconNameMapToCatalogIconsFrom(found)
+}
+
+function extractTailwindCandidates(code: string) {
+  const candidates = new Set<string>()
+  const rawTokens = code.split(/[\s"'`<>{}()=]+/)
+
+  for (const token of rawTokens) {
+    const candidate = normalizeTailwindCandidateToken(token)
+    if (candidate) {
+      candidates.add(candidate)
+    }
+  }
+
+  return [...candidates]
+}
+
+function normalizeTailwindCandidateToken(token: string) {
+  const candidate = token
+    .replace(/^[.,;]+/, '')
+    .replace(/[.,;]+$/, '')
+
+  return candidate.includes('-') ? candidate : undefined
+}
+
+function parseClassIconToken(
+  token: string,
+  classPrefixes: string[],
+) {
+  const value = stripTailwindImportantModifier(stripTailwindVariants(token))
+
+  for (const classPrefix of classPrefixes) {
+    const dynamicPrefix = `${classPrefix}-[`
+    if (value.startsWith(dynamicPrefix) && value.endsWith(']')) {
+      return parseDynamicIconValue(
+        value.slice(dynamicPrefix.length, -1),
+      )
+    }
+
+    const staticPrefix = `${classPrefix}-`
+    if (value.startsWith(staticPrefix)) {
+      return parseDynamicIconValue(
+        value.slice(staticPrefix.length),
+      )
+    }
+  }
+}
+
+function stripTailwindImportantModifier(token: string) {
+  return token.startsWith('!') ? token.slice(1) : token
+}
+
+function stripTailwindVariants(token: string) {
+  let depth = 0
+  let lastVariantSeparator = -1
+
+  for (let index = 0; index < token.length; index += 1) {
+    const char = token[index]
+    if (char === '[') {
+      depth += 1
+    } else if (char === ']') {
+      depth = Math.max(0, depth - 1)
+    } else if (char === ':' && depth === 0) {
+      lastVariantSeparator = index
+    }
+  }
+
+  return lastVariantSeparator === -1
+    ? token
+    : token.slice(lastVariantSeparator + 1)
 }
 
 function extractStringLiteralIcons(code: string): IconcatCatalogIcons {
@@ -98,14 +168,53 @@ function isKnownNonIconPrefix(prefix: string) {
   ].includes(prefix)
 }
 
-function iconNameMapToCatalogIconsFrom(values: string[]) {
-  return iconNameMapToCatalogIcons(getIconNames(values))
+function filterValidIcons(
+  icons: IconcatCatalogIcons,
+  options: IconcatExtractorOptions,
+  invalidIcons: string[],
+): IconcatCatalogIcons {
+  if (!options.iconSets) {
+    return icons
+  }
+
+  const valid = Object.create(null) as IconcatCatalogIcons
+
+  for (const [prefix, names] of Object.entries(icons)) {
+    const iconSet = options.iconSets[prefix]
+    if (!iconSet) {
+      names.forEach((name) => invalidIcons.push(`${prefix}:${name}`))
+      continue
+    }
+
+    const validNames = names.filter((name) =>
+      iconSetContains(iconSet, name),
+    )
+
+    names
+      .filter((name) => !validNames.includes(name))
+      .forEach((name) => invalidIcons.push(`${prefix}:${name}`))
+
+    if (validNames.length) {
+      valid[prefix] = validNames
+    }
+  }
+
+  return valid
 }
 
-function detectDynamicIconExpressions(code: string) {
-  const warnings: string[] = []
-  if (/\bicon\s*\(\s*`/.test(code) || /\bname\s*=\s*\{`/.test(code)) {
-    warnings.push('Dynamic icon expressions are not extractable.')
+function iconSetContains(
+  iconSet: IconcatExtractorIconSet,
+  name: string,
+) {
+  if (iconSet === true) {
+    return true
   }
-  return warnings
+  if (Array.isArray(iconSet)) {
+    return iconSet.includes(name)
+  }
+  return !!iconSet.icons?.[name] || !!iconSet.aliases?.[name]
+}
+
+function iconNameMapToCatalogIconsFrom(values: string[]) {
+  return iconNameMapToCatalogIcons(getIconNames(values))
 }

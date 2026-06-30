@@ -115,6 +115,37 @@ describe('testing catalog plugin options', () => {
     expect(normalCSS).toContain('.icon-\\[mdi-light--cog\\]')
   })
 
+  it('writes catalog CSS with a custom class prefix', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-prefixed-css-${process.pid}`)
+    await rm(cwd, { recursive: true, force: true })
+
+    await createIconcatCSSArtifact({
+      artifactMode: 'global',
+      output: '.iconcat/iconcat.[hash].css',
+      manifest: '.iconcat/manifest.json',
+      publicPath: '/assets',
+      prefix: 'i',
+    }).write({
+      cwd,
+      catalog: {
+        version: 1,
+        icons: {
+          'mdi-light': ['home'],
+        },
+      },
+    })
+
+    const manifest = JSON.parse(
+      await readFile(resolve(cwd, '.iconcat/manifest.json'), 'utf8'),
+    ) as TestGlobalManifest
+    const normalFile = manifest.files.normal
+
+    const css = await readFile(resolve(cwd, '.iconcat', normalFile!.file), 'utf8')
+
+    expect(css).toContain('.i-\\[mdi-light--home\\]')
+    expect(css).not.toContain('.icon-\\[mdi-light--home\\]')
+  })
+
   it('writes page CSS artifacts with global and page scoped styles', async () => {
     const cwd = resolve(tmpdir(), `iconcat-page-css-${process.pid}`)
     await rm(cwd, { recursive: true, force: true })

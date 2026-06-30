@@ -50,7 +50,7 @@ async function bundleWithEsbuild(
     loader: {
       '.js': 'jsx',
       '.jsx': 'jsx',
-      '.ts': 'tsx',
+      '.ts': 'ts',
       '.tsx': 'tsx',
       '.mdx': 'tsx',
     },

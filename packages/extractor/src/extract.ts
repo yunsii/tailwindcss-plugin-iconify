@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import process from 'node:process'
 
 import { resolveNextAppRouterAncestorEntries } from '@iconcat/adapter-utils/next-app-router'
@@ -36,6 +36,7 @@ export async function extractIconCatalog(
   const cwd = resolve(config.cwd || process.cwd())
   const presets = config.presets || []
   const resolvedEntries = await resolveEntries(cwd, config.entries || [], presets)
+  const contentEntries = await resolveContentEntries(cwd, config.content || [])
   const entries = resolvedEntries.entries
   const bundler = config.bundler || createEsbuildBundler()
   const bundleInput: IconcatBundleCacheInput = {
@@ -78,29 +79,51 @@ export async function extractIconCatalog(
       scope,
     }
   })
+  const contentUsages = await Promise.all(
+    contentEntries.map(async (file) => {
+      const result = await extractModuleIcons({
+        file,
+        code: await readFile(resolve(cwd, file), 'utf8'),
+      }, config)
+      diagnostics.push(...result.diagnostics)
+      return {
+        name: file,
+        file,
+        icons: result.icons,
+        modules: [file],
+        priority: undefined,
+        scope: 'global' as IconcatEntryScope,
+      } satisfies EntryIconUsage
+    }),
+  )
+  const allEntryUsages = [
+    ...entryUsages,
+    ...contentUsages.filter(
+      (contentEntry) => !entryUsages.some((entry) => entry.name === contentEntry.name),
+    ),
+  ]
 
   const icons = normalizeCatalogIcons(
-    mergeCatalogIcons(...entryUsages.map((entry) => entry.icons)),
+    mergeCatalogIcons(...allEntryUsages.map((entry) => entry.icons)),
   )
+  const catalogEntries = allEntryUsages.map((entry) => [
+    entry.name,
+    {
+      icons: entry.icons,
+      modules: entry.modules,
+      priority: entry.priority,
+      scope: entry.scope,
+    },
+  ])
 
   const result = {
     catalog: defineIconcatCatalog({
       version: 1,
       icons,
-      entries: Object.fromEntries(
-        entryUsages.map((entry) => [
-          entry.name,
-          {
-            icons: entry.icons,
-            modules: entry.modules,
-            priority: entry.priority,
-            scope: entry.scope,
-          },
-        ]),
-      ),
+      entries: Object.fromEntries(catalogEntries),
       diagnostics,
     }),
-    entries: entryUsages,
+    entries: allEntryUsages,
     modules: Array.from(moduleUsages.values()),
     graph: {
       entries: bundle.entries.map((entry) => ({
@@ -242,4 +265,26 @@ async function resolveEntries(
     priorityByFile,
     scopeByFile,
   }
+}
+
+async function resolveContentEntries(
+  cwd: string,
+  content: string[],
+) {
+  if (!content.length) {
+    return []
+  }
+
+  return [
+    ...new Set(
+      (await Promise.all(
+        content.map((pattern) =>
+          fg(pattern, {
+            cwd,
+            absolute: false,
+            onlyFiles: true,
+          })),
+      )).flat(),
+    ),
+  ].sort()
 }
