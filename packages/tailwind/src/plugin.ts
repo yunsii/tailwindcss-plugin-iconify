@@ -6,6 +6,9 @@ import type {
 } from '@iconcat/core'
 
 import { getCSSRulesForIcons } from './clean'
+import {
+  attachIconcatTailwindPluginMetadata,
+} from './config'
 import { getDynamicCSSRules } from './dynamic'
 import { getIconSetIconStyles } from './helpers/icon-set'
 
@@ -17,13 +20,15 @@ import type {
   StaticIconsOptions,
 } from './options'
 
-export {
-  createIconcatCSSArtifact,
-  generateIconcatCSS,
-} from './catalog-css'
 export type { IconcatCSSArtifact, IconcatCSSArtifactInput, IconcatCSSArtifactOptions } from './catalog-css'
-export { defineIconcatTailwindIcons } from './config'
+export {
+  defineIconcatTailwindIcons,
+  fromTailwindConfig,
+  fromTailwindConfigSync,
+} from './config'
 export type {
+  FromTailwindConfigOptions,
+  IconcatTailwindConfigResult,
   IconcatTailwindExtractorIconSet,
   IconcatTailwindExtractorOptions,
   IconcatTailwindIconsConfig,
@@ -92,7 +97,7 @@ function createIconsPlugin(
     }
   })
 
-  return plugin(({ matchComponents }) => {
+  return attachIconcatTailwindPluginMetadata(plugin(({ matchComponents }) => {
     matchComponents(
       {
         [prefix]: (icon) => {
@@ -106,6 +111,9 @@ function createIconsPlugin(
         values: iconStyles,
       },
     )
+  }), {
+    kind: 'icons',
+    options,
   })
 }
 

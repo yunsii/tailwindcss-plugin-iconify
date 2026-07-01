@@ -277,14 +277,11 @@ async function resolveContentEntries(
 
   return [
     ...new Set(
-      (await Promise.all(
-        content.map((pattern) =>
-          fg(pattern, {
-            cwd,
-            absolute: false,
-            onlyFiles: true,
-          })),
-      )).flat(),
+      await fg(content, {
+        cwd,
+        absolute: false,
+        onlyFiles: true,
+      }),
     ),
   ].sort()
 }

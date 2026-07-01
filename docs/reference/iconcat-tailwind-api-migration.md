@@ -75,38 +75,95 @@ export default {
 `icons()` is the normal Tailwind entry. It supports runtime classes like
 `icon-[mdi-light--home]` and optional static classes from `static`.
 
-When a project also uses Iconcat extraction, keep Tailwind icon options in a
-small shared config file instead of duplicating them in both `tailwind.config`
-and `iconcat.config`:
+When a project also uses Iconcat extraction, let Iconcat derive content patterns
+and legal icon options from the Tailwind config instead of duplicating them in
+both `tailwind.config` and `iconcat.config`.
 
-```ts
-// iconcat.icons.ts
-import { defineIconcatTailwindIcons } from '@iconcat/tailwind/config'
-
-export default defineIconcatTailwindIcons({
-  prefix: 'icon',
-  static: {
-    'mdi-light': ['home', 'cog'],
-  },
-})
-```
-
-Then consume the Tailwind-facing options from Tailwind:
+For Tailwind config files, keep the icon plugin declaration in
+`tailwind.config`:
 
 ```ts
 // tailwind.config.ts
 import { icons } from '@iconcat/tailwind'
 
-import iconcatIcons from './iconcat.icons'
-
 export default {
-  plugins: [icons(iconcatIcons.tailwind)],
+  content: [
+    './src/**/*.{ts,tsx}',
+    '!./src/**/*.stories.{ts,tsx}',
+  ],
+  plugins: [
+    icons({
+      prefix: 'icon',
+      static: {
+        'mdi-light': ['home', 'cog'],
+      },
+    }),
+  ],
 }
 ```
 
-The same shared config also exposes Iconcat extractor and CSS artifact options,
-so the icon class prefix and legal icon sets stay aligned during production
-extraction.
+Then read that config from `iconcat.config`:
+
+```ts
+// iconcat.config.ts
+import { createIconcatCSSArtifact } from '@iconcat/tailwind/catalog-css'
+import { fromTailwindConfigSync } from '@iconcat/tailwind/config'
+import { defineIconcatConfig } from 'iconcat'
+
+const tailwind = fromTailwindConfigSync()
+if (!tailwind.icons) {
+  throw new Error('Iconcat could not find @iconcat/tailwind icons() in Tailwind config.')
+}
+
+export default defineIconcatConfig({
+  content: tailwind.content,
+  extractors: tailwind.icons.extractor,
+  artifacts: [
+    createIconcatCSSArtifact({
+      ...tailwind.icons.css,
+      artifactMode: 'page',
+      output: '.iconcat/iconcat.[hash].css',
+      manifest: '.iconcat/manifest.json',
+    }),
+  ],
+})
+```
+
+`fromTailwindConfigSync()` uses Tailwind's own config loader for Tailwind v3
+config files, so `content`, presets, and JavaScript config evaluation stay
+aligned with Tailwind. Iconcat reads the metadata attached by
+`@iconcat/tailwind`'s `icons()` plugin and converts it into extractor and CSS
+artifact options. The extractor then full-matches legal Tailwind icon class
+forms, including variant prefixes such as `hover:icon-[mdi-light--home]`.
+
+For Tailwind v4 CSS-first projects, use the async API with a CSS entry:
+
+```ts
+const tailwind = await fromTailwindConfig({
+  css: './src/app.css',
+})
+```
+
+The CSS entry is compiled through `@tailwindcss/node` when that optional peer is
+installed, so Iconcat can reuse Tailwind v4 `@source` content discovery. This
+path intentionally treats `@tailwindcss/node` as optional: Tailwind v3 projects
+do not need to install it.
+
+If the Tailwind config conditionally removes the Iconcat plugin, for example
+`plugins: process.env.NODE_ENV === 'production' ? [] : [icons(...)]`,
+load the config with an Iconcat-specific environment override:
+
+```ts
+const tailwind = fromTailwindConfigSync({
+  env: {
+    ICONCAT_TAILWIND_CONFIG: '1',
+  },
+})
+```
+
+The override is applied only while Tailwind config is loaded and is restored
+afterwards. Use a shared `defineIconcatTailwindIcons()` module only when the
+Tailwind plugin cannot be present during config loading at all.
 
 Use the split APIs only when the project needs a narrower contract:
 
@@ -167,19 +224,24 @@ Create an Iconcat config:
 
 ```ts
 import { createIconcatCSSArtifact } from '@iconcat/tailwind/catalog-css'
+import { fromTailwindConfigSync } from '@iconcat/tailwind/config'
 import { defineIconcatConfig } from 'iconcat'
 
-import iconcatIcons from './iconcat.icons'
+const tailwind = fromTailwindConfigSync()
+if (!tailwind.icons) {
+  throw new Error('Iconcat could not find @iconcat/tailwind icons() in Tailwind config.')
+}
 
 export default defineIconcatConfig({
+  content: tailwind.content,
   entries: [
     { file: 'src/app/layout.tsx', scope: 'global', priority: true },
     { file: 'src/app/page.tsx', scope: 'page' },
   ],
-  extractors: iconcatIcons.extractor,
+  extractors: tailwind.icons.extractor,
   artifacts: [
     createIconcatCSSArtifact({
-      ...iconcatIcons.css,
+      ...tailwind.icons.css,
       mode: 'page',
       output: '.iconcat/iconcat.[hash].css',
       manifest: '.iconcat/manifest.json',
@@ -237,9 +299,10 @@ names when moving to `@iconcat/tailwind`:
 | `IconifyPluginCatalogInput`                 | `IconCatalogInput`                          |
 | `IconcatCSSOptions`                         | `IconcatCSSArtifactOptions`                 |
 
-The compatibility package does not make old removed exports come back. If the
-project imports `add*IconSelectors`, migrate those names before switching the
-framework build to Iconcat extraction.
+The compatibility package keeps the old root exports available, including
+`addDynamicIconSelectors`, `addCleanIconSelectors`, `DynamicIconifyPluginOptions`,
+and `CleanIconifyPluginOptions`. New integrations should use the renamed
+`@iconcat/tailwind` APIs directly.
 
 ## What To Verify
 

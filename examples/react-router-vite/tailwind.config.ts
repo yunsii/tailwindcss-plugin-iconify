@@ -4,9 +4,8 @@ import { icons } from '@iconcat/tailwind'
 
 import type { Config } from 'tailwindcss'
 
-import iconcatIcons from './iconcat.icons'
-
 const isProduction = process.env.NODE_ENV === 'production'
+const isIconcatConfigLoad = process.env.ICONCAT_TAILWIND_CONFIG === '1'
 
 const config: Config = {
   content: [
@@ -14,7 +13,16 @@ const config: Config = {
     './src/**/*.{ts,tsx}',
     '../../fixtures/example-fixtures/src/**/*.{ts,tsx}',
   ],
-  plugins: isProduction ? [] : [icons(iconcatIcons.tailwind)],
+  plugins: isProduction && !isIconcatConfigLoad
+    ? []
+    : [
+        icons({
+          static: {
+            'line-md': '*',
+            'mdi-light': '*',
+          },
+        }),
+      ],
 }
 
 export default config

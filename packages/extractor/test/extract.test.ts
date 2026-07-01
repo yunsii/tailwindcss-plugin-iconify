@@ -76,6 +76,34 @@ describe('entry graph extraction', () => {
     expect(result.catalog.entries?.['src/page.tsx']?.scope).toBeUndefined()
   })
 
+  it('respects negated content patterns', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-content-negated-${process.pid}`)
+
+    await rm(cwd, { force: true, recursive: true })
+    await mkdir(resolve(cwd, 'src'), { recursive: true })
+    await writeFile(
+      resolve(cwd, 'src/page.tsx'),
+      'export default function Page() { return <span className="icon-[mdi-light--home]" /> }\n',
+    )
+    await writeFile(
+      resolve(cwd, 'src/page.stories.tsx'),
+      'export function Story() { return <span className="icon-[mdi-light--account]" /> }\n',
+    )
+
+    const result = await extractIconCatalog({
+      cwd,
+      entries: ['src/page.tsx'],
+      content: [
+        'src/**/*.tsx',
+        '!src/**/*.stories.tsx',
+      ],
+    })
+
+    expect(result.catalog.icons).toEqual({
+      'mdi-light': ['home'],
+    })
+  })
+
   it('keeps priority metadata for object entries', async () => {
     const result = await extractIconCatalog({
       cwd: resolve(__dirname, 'fixtures/basic'),
