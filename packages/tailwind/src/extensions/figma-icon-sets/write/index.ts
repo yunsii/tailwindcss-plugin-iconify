@@ -1,9 +1,12 @@
+import fse from 'fs-extra'
+import pathe from 'pathe'
+
 import type { IconSet } from '@iconify/tools'
 
 import { logger } from '../helpers/logger'
 import { renderTable } from '../helpers/render-table'
 import { calcWritableIconSet } from './writable-icon-set'
-import { writeIconSet } from './write-icon-set'
+import { writeIconPreview, writeIconSet } from './write-icon-set'
 
 import type { CalcWritableIconSetBaseOptions } from './writable-icon-set'
 import type { WriteIconSetResult, WriteIconSetStatus } from './write-icon-set'
@@ -31,10 +34,14 @@ export function writeIconifyJSONs(
   const results = writableIconSets.map((writableIconSetData) => {
     return writeIconSet({ ...writableIconSetData, mode })
   })
+  const writeIconSets = writableIconSets.map((item) => item.writeIconSet)
+
+  fse.ensureDirSync(outputDir)
+  writeIconPreview(pathe.join(outputDir, 'icons.html'), writeIconSets)
 
   printWriteSummary(results, mode)
 
-  afterWrite?.(writableIconSets.map((item) => item.writeIconSet))
+  afterWrite?.(writeIconSets)
 }
 
 function printWriteSummary(

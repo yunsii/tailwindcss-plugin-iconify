@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>figma-demo icon preview</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f8fafc; --panel: #ffffff; --text: #111827; --muted: #6b7280; --border: #d1d5db; --accent: #2563eb; --preview-color: #111827; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #111827; --panel: #1f2937; --text: #f9fafb; --muted: #9ca3af; --border: #374151; --accent: #60a5fa; --preview-color: #f9fafb; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    header { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(12px); }
+    .toolbar { display: grid; grid-template-columns: 1fr minmax(220px, 360px); gap: 16px; align-items: center; max-width: 1280px; margin: 0 auto; padding: 16px 24px 12px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; max-width: 1280px; margin: 0 auto; padding: 0 24px 16px; }
+    .color-button { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 999px; background: var(--swatch); cursor: pointer; padding: 0; }
+    .color-button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+    input[type="color"] { width: 40px; height: 28px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); cursor: pointer; padding: 2px; }
+    h1 { margin: 0; font-size: 20px; line-height: 1.2; }
+    .meta { margin-top: 4px; color: var(--muted); }
+    input { width: 100%; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); padding: 10px 12px; font: inherit; }
+    main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+    .icon-set + .icon-set { margin-top: 28px; }
+    .section-heading { align-items: baseline; display: flex; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+    h2 { margin: 0; font-size: 16px; line-height: 1.25; }
+    .section-heading span { color: var(--muted); }
+    .icon-group + .icon-group { margin-top: 18px; }
+    .group-heading { color: var(--muted); font-size: 12px; font-weight: 700; margin: 0 0 8px; text-transform: uppercase; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+    .icon-card { position: relative; display: grid; gap: 10px; align-content: start; min-height: 156px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 14px; }
+    .icon-card[hidden] { display: none; }
+    .icon-preview { display: grid; place-items: center; min-height: 56px; color: var(--preview-color); }
+    .icon-preview svg { width: 36px; height: 36px; }
+    .icon-name { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    code { overflow: hidden; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .copy-button { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; padding: 3px 7px; }
+    .copy-button:hover { border-color: var(--accent); color: var(--accent); }
+    @media (max-width: 640px) { .toolbar { grid-template-columns: 1fr; padding: 14px 16px; } main { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="toolbar">
+      <div>
+        <h1>figma-demo icon preview</h1>
+        <div class="meta"><span id="visible-count">14</span> / 14 icons</div>
+      </div>
+      <input id="search" type="search" placeholder="Search icons..." autocomplete="off">
+    </div>
+    <div class="controls" aria-label="Preview color">
+      <button class="color-button" type="button" data-color="#111827" style="--swatch: #111827" aria-label="Preview in neutral" aria-pressed="true"></button>
+      <button class="color-button" type="button" data-color="#2563eb" style="--swatch: #2563eb" aria-label="Preview in blue" aria-pressed="false"></button>
+      <button class="color-button" type="button" data-color="#16a34a" style="--swatch: #16a34a" aria-label="Preview in green" aria-pressed="false"></button>
+      <button class="color-button" type="button" data-color="#dc2626" style="--swatch: #dc2626" aria-label="Preview in red" aria-pressed="false"></button>
+      <input id="custom-color" type="color" value="#7c3aed" aria-label="Custom preview color">
+    </div>
+  </header>
+  <main>
+      <section class="icon-set" data-prefix="figma-demo">
+        <div class="section-heading">
+          <h2>figma-demo</h2>
+          <span>14 icons</span>
+        </div>
+        <section class="icon-group">
+          <h3 class="group-heading">Supports color (12)</h3>
+          <div class="grid">
+          <article class="icon-card" data-name="alert-triangle" data-search="alert-triangle figma-demo:alert-triangle">
+            <button class="copy-button" type="button" data-copy="figma-demo:alert-triangle" title="Copy figma-demo:alert-triangle">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0ZM12 9v4m0 4h.01"/></svg></div>
+            <div class="icon-name" title="alert-triangle">alert-triangle</div>
+            <code>figma-demo:alert-triangle</code>
+          </article>
+          <article class="icon-card" data-name="calendar-add" data-search="calendar-add figma-demo:calendar-add">
+            <button class="copy-button" type="button" data-copy="figma-demo:calendar-add" title="Copy figma-demo:calendar-add">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M12 14v5m-2.5-2.5h5"/></g></svg></div>
+            <div class="icon-name" title="calendar-add">calendar-add</div>
+            <code>figma-demo:calendar-add</code>
+          </article>
+          <article class="icon-card" data-name="chevron-left" data-search="chevron-left figma-demo:chevron-left">
+            <button class="copy-button" type="button" data-copy="figma-demo:chevron-left" title="Copy figma-demo:chevron-left">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m15 18-6-6 6-6"/></svg></div>
+            <div class="icon-name" title="chevron-left">chevron-left</div>
+            <code>figma-demo:chevron-left</code>
+          </article>
+          <article class="icon-card" data-name="copy-document" data-search="copy-document figma-demo:copy-document">
+            <button class="copy-button" type="button" data-copy="figma-demo:copy-document" title="Copy figma-demo:copy-document">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"><path d="M8 7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2Z"/><path d="M4 15V3a2 2 0 0 1 2-2h10"/></g></svg></div>
+            <div class="icon-name" title="copy-document">copy-document</div>
+            <code>figma-demo:copy-document</code>
+          </article>
+          <article class="icon-card" data-name="dashboard-grid" data-search="dashboard-grid figma-demo:dashboard-grid">
+            <button class="copy-button" type="button" data-copy="figma-demo:dashboard-grid" title="Copy figma-demo:dashboard-grid">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><g fill="currentColor"><rect width="9" height="9" x="3" y="3" rx="2"/><rect width="9" height="9" x="14" y="3" rx="2"/><rect width="9" height="9" x="3" y="14" rx="2"/><rect width="9" height="9" x="14" y="14" rx="2"/></g></svg></div>
+            <div class="icon-name" title="dashboard-grid">dashboard-grid</div>
+            <code>figma-demo:dashboard-grid</code>
+          </article>
+          <article class="icon-card" data-name="figma-node-selected-state-extra-long-name" data-search="figma-node-selected-state-extra-long-name figma-demo:figma-node-selected-state-extra-long-name">
+            <button class="copy-button" type="button" data-copy="figma-demo:figma-node-selected-state-extra-long-name" title="Copy figma-demo:figma-node-selected-state-extra-long-name">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="7" y="7" rx="5"/><path d="M16 1v6m0 18v6M1 16h6m18 0h6"/></g></svg></div>
+            <div class="icon-name" title="figma-node-selected-state-extra-long-name">figma-node-selected-state-extra-long-name</div>
+            <code>figma-demo:figma-node-selected-state-extra-long-name</code>
+          </article>
+          <article class="icon-card" data-name="loading-spinner" data-search="loading-spinner figma-demo:loading-spinner">
+            <button class="copy-button" type="button" data-copy="figma-demo:loading-spinner" title="Copy figma-demo:loading-spinner">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><path opacity=".25" d="M12 2a10 10 0 1 0 10 10"/><path d="M12 2a10 10 0 0 1 10 10"/></g></svg></div>
+            <div class="icon-name" title="loading-spinner">loading-spinner</div>
+            <code>figma-demo:loading-spinner</code>
+          </article>
+          <article class="icon-card" data-name="play-circle" data-search="play-circle figma-demo:play-circle">
+            <button class="copy-button" type="button" data-copy="figma-demo:play-circle" title="Copy figma-demo:play-circle">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="m10 8 6 4-6 4Z"/></g></svg></div>
+            <div class="icon-name" title="play-circle">play-circle</div>
+            <code>figma-demo:play-circle</code>
+          </article>
+          <article class="icon-card" data-name="search-small" data-search="search-small figma-demo:search-small">
+            <button class="copy-button" type="button" data-copy="figma-demo:search-small" title="Copy figma-demo:search-small">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="16" height="16" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" d="m11.25 11.25 3 3M7 12.5A5.5 5.5 0 1 1 7 1.5a5.5 5.5 0 0 1 0 11Z"/></svg></div>
+            <div class="icon-name" title="search-small">search-small</div>
+            <code>figma-demo:search-small</code>
+          </article>
+          <article class="icon-card" data-name="settings-sliders" data-search="settings-sliders figma-demo:settings-sliders">
+            <button class="copy-button" type="button" data-copy="figma-demo:settings-sliders" title="Copy figma-demo:settings-sliders">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></g></svg></div>
+            <div class="icon-name" title="settings-sliders">settings-sliders</div>
+            <code>figma-demo:settings-sliders</code>
+          </article>
+          <article class="icon-card" data-name="star-filled" data-search="star-filled figma-demo:star-filled">
+            <button class="copy-button" type="button" data-copy="figma-demo:star-filled" title="Copy figma-demo:star-filled">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="m12 2.5 2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.52l-5.88 3.09 1.12-6.55-4.76-4.64 6.58-.96Z"/></svg></div>
+            <div class="icon-name" title="star-filled">star-filled</div>
+            <code>figma-demo:star-filled</code>
+          </article>
+          <article class="icon-card" data-name="video-camera" data-search="video-camera figma-demo:video-camera">
+            <button class="copy-button" type="button" data-copy="figma-demo:video-camera" title="Copy figma-demo:video-camera">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.55-2.27A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.89L15 14M4 6h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg></div>
+            <div class="icon-name" title="video-camera">video-camera</div>
+            <code>figma-demo:video-camera</code>
+          </article>
+          </div>
+        </section>
+        <section class="icon-group">
+          <h3 class="group-heading">Fixed Figma colors (2)</h3>
+          <div class="grid">
+          <article class="icon-card" data-name="figma-brand-hardcoded-fill" data-search="figma-brand-hardcoded-fill figma-demo:figma-brand-hardcoded-fill">
+            <button class="copy-button" type="button" data-copy="figma-demo:figma-brand-hardcoded-fill" title="Copy figma-demo:figma-brand-hardcoded-fill">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 32 32"><g><rect width="32" height="32" fill="#0ea5e9" rx="8"/><path fill="#ffffff" d="M10 9h12v4H10z"/><path fill="#f97316" d="M10 15h7v8h-7z"/><circle cx="22" cy="21" r="3" fill="#22c55e"/></g></svg></div>
+            <div class="icon-name" title="figma-brand-hardcoded-fill">figma-brand-hardcoded-fill</div>
+            <code>figma-demo:figma-brand-hardcoded-fill</code>
+          </article>
+          <article class="icon-card" data-name="figma-gradient-hardcoded" data-search="figma-gradient-hardcoded figma-demo:figma-gradient-hardcoded">
+            <button class="copy-button" type="button" data-copy="figma-demo:figma-gradient-hardcoded" title="Copy figma-demo:figma-gradient-hardcoded">Copy</button>
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 32 32"><defs><linearGradient id="figma-demo-gradient" x1="6" x2="26" y1="6" y2="26" gradientUnits="userSpaceOnUse"><stop stop-color="#ec4899"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><path fill="url(#figma-demo-gradient)" d="M16 3 29 16 16 29 3 16z"/><path fill="#fef3c7" d="M16 10 22 16 16 22 10 16z"/></svg></div>
+            <div class="icon-name" title="figma-gradient-hardcoded">figma-gradient-hardcoded</div>
+            <code>figma-demo:figma-gradient-hardcoded</code>
+          </article>
+          </div>
+        </section>
+      </section>
+  </main>
+  <script>
+    const search = document.querySelector("#search");
+    const cards = [...document.querySelectorAll(".icon-card")];
+    const colorButtons = [...document.querySelectorAll("[data-color]")];
+    const customColor = document.querySelector("#custom-color");
+    const visibleCount = document.querySelector("#visible-count");
+    colorButtons.forEach((button) => {
+      button.addEventListener("click", () => setPreviewColor(button.dataset.color, button));
+    });
+    customColor.addEventListener("input", () => setPreviewColor(customColor.value));
+    search.addEventListener("input", () => {
+      const query = search.value.trim().toLowerCase();
+      let visible = 0;
+      for (const card of cards) {
+        const matched = !query || card.dataset.search.toLowerCase().includes(query);
+        card.hidden = !matched;
+        if (matched) visible += 1;
+      }
+      visibleCount.textContent = String(visible);
+    });
+    function setPreviewColor(value, activeButton) {
+      document.documentElement.style.setProperty("--preview-color", value);
+      for (const button of colorButtons) {
+        button.setAttribute("aria-pressed", button === activeButton ? "true" : "false");
+      }
+    }
+    document.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-copy]");
+      if (!button) return;
+      await copyText(button.dataset.copy);
+      const label = button.textContent;
+      button.textContent = "Copied";
+      setTimeout(() => { button.textContent = label; }, 900);
+    });
+    async function copyText(value) {
+      try {
+        await navigator.clipboard?.writeText(value);
+        return;
+      } catch {}
+      const input = document.createElement("textarea");
+      input.value = value;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.append(input);
+      input.select();
+      document.execCommand("copy");
+      input.remove();
+    }
+  </script>
+</body>
+</html>

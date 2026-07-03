@@ -1,0 +1,33 @@
+import { readFileSync } from 'fs-extra'
+import { resolve } from 'pathe'
+import { describe, expect, it } from 'vitest'
+
+import {
+  generateFigmaIconPreviewDemo,
+  outputDir,
+} from '../../../fixtures/figma-icon-preview-demo/generate'
+
+describe('figma icon preview demo fixture', () => {
+  it('generates the checked-in preview fixture', () => {
+    const previewPath = generateFigmaIconPreviewDemo()
+
+    const html = readFileSync(previewPath, 'utf8')
+    const iconsJson = readFileSync(resolve(outputDir, 'figma-demo/icons.json'), 'utf8')
+
+    expect(html).toContain('figma-demo icon preview')
+    expect(html).toContain('<h2>figma-demo</h2>')
+    expect(html).toContain('Supports color (12)')
+    expect(html).toContain('Fixed Figma colors (2)')
+    expect(html).toContain('id="search"')
+    expect(html).toContain('id="custom-color"')
+    expect(html).toContain('data-color="#2563eb"')
+    expect(html).toContain('data-copy="figma-demo:alert-triangle"')
+    expect(html).toContain('data-search="copy-document figma-demo:copy-document"')
+    expect(html).toContain('data-copy="figma-demo:figma-brand-hardcoded-fill"')
+    expect(html).toContain('figma-node-selected-state-extra-long-name')
+    expect(html).toContain('fill="#0ea5e9"')
+    expect(iconsJson).toContain('"prefix": "figma-demo"')
+    expect(iconsJson).not.toContain('lastModified')
+    expect(iconsJson).toContain('"figma-gradient-hardcoded"')
+  })
+})

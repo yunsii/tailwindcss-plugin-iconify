@@ -115,11 +115,16 @@ await loadFigmaIconSets({
 For a file with `prefix: 'product'`, the writer creates:
 
 ```txt
+src/icons/figma/icons.html
 src/icons/figma/product/icons.json
-src/icons/figma/product/icons.html
 ```
 
-Then load that generated JSON through `getLocalIconSets()`:
+`product` can contain both icons that follow CSS `currentColor` and icons that
+preserve hard-coded Figma paints such as brand fills or gradients. The generated
+preview page groups them by color behavior so reviewers can see which icons are
+recolorable and which ones are fixed-color artwork.
+
+Then load the generated JSON file through `getLocalIconSets()`:
 
 ```ts
 import { icons } from '@iconcat/tailwind'
@@ -184,6 +189,28 @@ await loadFigmaIconSets({
 `full-update` can delete icons that no longer exist in Figma, so review the
 generated diff before committing.
 
+## Generated Output Stability
+
+Generated `icons.json` files are normalized before writing:
+
+- icon names and metadata keys are written in stable order;
+- `lastModified` is omitted, so Figma timestamp-only changes do not create Git
+  diffs;
+- unchanged JSON and preview HTML files are not rewritten, which avoids mtime
+  churn in local tooling.
+
+This keeps Figma sync commits focused on real icon additions, updates, and
+deletions. If a sync produces only timestamp changes, there should be no
+`icons.json` diff to review.
+
+The generated `icons.html` file is a static review aid. It includes a searchable
+grid, icon-set sections, icon names, copy buttons for `prefix:name`
+identifiers, preview color controls, and adapts to light/dark system color
+schemes. Within each icon set, the preview groups icons into recolorable
+`currentColor` icons and fixed-color Figma artwork. It is not required by
+Iconcat runtime or framework adapters, but it is useful to commit when the team
+wants visual diffs next to the generated JSON.
+
 ## Extraction Notes
 
 Custom icon libraries are visible to Tailwind through `iconSets`. Iconcat
@@ -195,6 +222,3 @@ framework extraction still discovers usage from source code:
   `defineIconcatIcons()`;
 - the Figma import script should run before production extraction if generated
   JSON files are not already committed.
-
-Generated `icons.html` preview files are useful for design review, but they are
-not required by Iconcat runtime or framework adapters.
