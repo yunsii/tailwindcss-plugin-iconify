@@ -13,14 +13,27 @@ export interface IconPreviewSet {
 export interface IconPreviewIcon {
   name: string
   svg: string
+  aliases?: string[]
+  allowlisted?: boolean
   body?: string
   code?: string
+  entries?: string[]
   searchText?: string
   meta?: string[]
+  pages?: string[]
+  usedClasses?: string[]
 }
 
 export interface RenderIconPreviewOptions {
+  fixedColorLabel?: string
+  pages?: IconPreviewPage[]
+  recolorableLabel?: string
   title?: string
+}
+
+export interface IconPreviewPage {
+  label: string
+  value: string
 }
 
 export function writeIconPreviewFile(
@@ -78,8 +91,16 @@ function renderIconPreview(
     const recolorableIcons = icons.filter((icon) => !isColorLockedIcon(icon))
     const fixedColorIcons = icons.filter(isColorLockedIcon)
     const groups = [
-      renderIconPreviewGroup(iconSet, 'Supports color', recolorableIcons),
-      renderIconPreviewGroup(iconSet, 'Fixed Figma colors', fixedColorIcons),
+      renderIconPreviewGroup(
+        iconSet,
+        options.recolorableLabel || 'Supports color',
+        recolorableIcons,
+      ),
+      renderIconPreviewGroup(
+        iconSet,
+        options.fixedColorLabel || 'Fixed colors',
+        fixedColorIcons,
+      ),
     ].filter(Boolean).join('\n')
 
     return [
@@ -94,6 +115,7 @@ function renderIconPreview(
   }).join('\n')
 
   const total = iconSets.reduce((sum, iconSet) => sum + iconSet.icons.length, 0)
+  const pageControls = renderPageControls(options.pages || [])
   const title = options.title || (iconSets.length === 1
     ? `${iconSets[0].prefix} icon preview`
     : 'Icon sets preview')
@@ -113,6 +135,9 @@ function renderIconPreview(
     '    header { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(12px); }',
     '    .toolbar { display: grid; grid-template-columns: 1fr minmax(220px, 360px); gap: 16px; align-items: center; max-width: 1280px; margin: 0 auto; padding: 16px 24px 12px; }',
     '    .controls { display: flex; flex-wrap: wrap; gap: 8px; max-width: 1280px; margin: 0 auto; padding: 0 24px 16px; }',
+    '    .page-filter { display: flex; flex-wrap: wrap; gap: 8px; max-width: 1280px; margin: 0 auto; padding: 0 24px 16px; }',
+    '    .page-button, .copy-chip { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; font: inherit; font-size: 12px; padding: 4px 8px; }',
+    '    .page-button[aria-pressed="true"], .copy-chip:hover { border-color: var(--accent); color: var(--accent); }',
     '    .color-button { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 999px; background: var(--swatch); cursor: pointer; padding: 0; }',
     '    .color-button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }',
     '    input[type="color"] { width: 40px; height: 28px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); cursor: pointer; padding: 2px; }',
@@ -132,10 +157,11 @@ function renderIconPreview(
     '    .icon-preview { display: grid; place-items: center; min-height: 56px; color: var(--preview-color); }',
     '    .icon-preview svg { width: 36px; height: 36px; }',
     '    .icon-name { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }',
+    '    .badge-row, .copy-row, .used-row { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }',
+    '    .badge { border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 1; padding: 4px 7px; text-transform: uppercase; }',
+    '    .used-row { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }',
+    '    .used-row span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }',
     '    .icon-meta { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }',
-    '    code { overflow: hidden; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }',
-    '    .copy-button { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; padding: 3px 7px; }',
-    '    .copy-button:hover { border-color: var(--accent); color: var(--accent); }',
     '    @media (max-width: 640px) { .toolbar { grid-template-columns: 1fr; padding: 14px 16px; } main { padding: 16px; } }',
     '  </style>',
     '</head>',
@@ -148,6 +174,7 @@ function renderIconPreview(
     '      </div>',
     '      <input id="search" type="search" placeholder="Search icons..." autocomplete="off">',
     '    </div>',
+    pageControls,
     '    <div class="controls" aria-label="Preview color">',
     '      <button class="color-button" type="button" data-color="#111827" style="--swatch: #111827" aria-label="Preview in neutral" aria-pressed="true"></button>',
     '      <button class="color-button" type="button" data-color="#2563eb" style="--swatch: #2563eb" aria-label="Preview in blue" aria-pressed="false"></button>',
@@ -162,6 +189,7 @@ function renderIconPreview(
     '  <script>',
     '    const search = document.querySelector("#search");',
     '    const cards = [...document.querySelectorAll(".icon-card")];',
+    '    const pageButtons = [...document.querySelectorAll("[data-page-filter]")];',
     '    const colorButtons = [...document.querySelectorAll("[data-color]")];',
     '    const customColor = document.querySelector("#custom-color");',
     '    const visibleCount = document.querySelector("#visible-count");',
@@ -169,16 +197,31 @@ function renderIconPreview(
     '      button.addEventListener("click", () => setPreviewColor(button.dataset.color, button));',
     '    });',
     '    customColor.addEventListener("input", () => setPreviewColor(customColor.value));',
-    '    search.addEventListener("input", () => {',
+    '    pageButtons.forEach((button) => {',
+    '      button.addEventListener("click", () => setPageFilter(button.dataset.pageFilter));',
+    '    });',
+    '    search.addEventListener("input", updateVisibleCards);',
+    '    function updateVisibleCards() {',
     '      const query = search.value.trim().toLowerCase();',
+    '      const page = document.documentElement.dataset.pageFilter || "all";',
     '      let visible = 0;',
     '      for (const card of cards) {',
-    '        const matched = !query || card.dataset.search.toLowerCase().includes(query);',
+    '        const searchMatched = !query || card.dataset.search.toLowerCase().includes(query);',
+    '        const pages = (card.dataset.pages || "").split(" ").filter(Boolean);',
+    '        const pageMatched = page === "all" || pages.includes(page);',
+    '        const matched = searchMatched && pageMatched;',
     '        card.hidden = !matched;',
     '        if (matched) visible += 1;',
     '      }',
     '      visibleCount.textContent = String(visible);',
-    '    });',
+    '    }',
+    '    function setPageFilter(page) {',
+    '      document.documentElement.dataset.pageFilter = page;',
+    '      for (const button of pageButtons) {',
+    '        button.setAttribute("aria-pressed", button.dataset.pageFilter === page ? "true" : "false");',
+    '      }',
+    '      updateVisibleCards();',
+    '    }',
     '    function setPreviewColor(value, activeButton) {',
     '      document.documentElement.style.setProperty("--preview-color", value);',
     '      for (const button of colorButtons) {',
@@ -225,7 +268,7 @@ function renderIconPreviewGroup(
 
   const cards = icons.map((icon) => {
     const className = `${iconSet.prefix}:${icon.name}`
-    const code = icon.code || className
+    const code = icon.code || getBracketClassName(iconSet.prefix, icon.name)
     const meta = icon.meta || []
     const metaTitle = meta.join(', ')
     const metaText = formatMeta(meta)
@@ -233,16 +276,27 @@ function renderIconPreviewGroup(
       icon.name,
       className,
       code,
+      ...getStaticClassNames(iconSet.prefix, icon),
+      ...(icon.usedClasses || []),
+      ...(icon.entries || []),
+      ...(icon.pages || []),
+      ...(icon.allowlisted ? ['allowlist', 'allowlisted'] : []),
       icon.searchText,
       ...meta,
     ]).join(' ')
 
     return [
-      `          <article class="icon-card" data-name="${escapeHtml(icon.name)}" data-search="${escapeHtml(searchText)}">`,
-      `            <button class="copy-button" type="button" data-copy="${escapeHtml(code)}" title="Copy ${escapeHtml(code)}">Copy</button>`,
+      `          <article class="icon-card" data-name="${escapeHtml(icon.name)}" data-pages="${escapeHtml(getIconPages(icon).join(' '))}" data-search="${escapeHtml(searchText)}">`,
       `            <div class="icon-preview" aria-hidden="true">${icon.svg}</div>`,
       `            <div class="icon-name" title="${escapeHtml(icon.name)}">${escapeHtml(icon.name)}</div>`,
-      `            <code>${escapeHtml(code)}</code>`,
+      ...(icon.allowlisted
+        ? ['            <div class="badge-row"><span class="badge">Allowlisted</span></div>']
+        : []),
+      renderCopyRow([
+        { label: 'Bracket', value: code },
+        ...getStaticClassNames(iconSet.prefix, icon).map((value) => ({ label: 'Static', value })),
+      ]),
+      renderUsedClasses(icon.usedClasses || []),
       ...(metaText
         ? [`            <div class="icon-meta" title="${escapeHtml(metaTitle)}">${escapeHtml(metaText)}</div>`]
         : []),
@@ -258,6 +312,59 @@ function renderIconPreviewGroup(
     '          </div>',
     '        </section>',
   ].join('\n')
+}
+
+function renderPageControls(pages: IconPreviewPage[]) {
+  if (!pages.length) {
+    return ''
+  }
+
+  return [
+    '    <div class="page-filter" aria-label="Page filter">',
+    '      <button class="page-button" type="button" data-page-filter="all" aria-pressed="true">All</button>',
+    ...pages.map((page) =>
+      `      <button class="page-button" type="button" data-page-filter="${escapeHtml(page.value)}" aria-pressed="false">${escapeHtml(page.label)}</button>`),
+    '    </div>',
+  ].join('\n')
+}
+
+function renderCopyRow(items: Array<{ label: string, value: string }>) {
+  const uniqueItems = [...new Map(items.map((item) => [item.value, item])).values()]
+
+  return [
+    '            <div class="copy-row">',
+    ...uniqueItems.map((item) =>
+      `              <button class="copy-chip" type="button" data-copy="${escapeHtml(item.value)}" title="Copy ${escapeHtml(item.value)}">${escapeHtml(item.label)}</button>`),
+    '            </div>',
+  ].join('\n')
+}
+
+function renderUsedClasses(usedClasses: string[]) {
+  if (!usedClasses.length) {
+    return ''
+  }
+
+  return [
+    '            <div class="used-row" aria-label="Used classes">',
+    ...usedClasses.map((className) => `              <span>${escapeHtml(className)}</span>`),
+    '            </div>',
+  ].join('\n')
+}
+
+function getBracketClassName(prefix: string, name: string) {
+  return `icon-[${prefix}--${name}]`
+}
+
+function getStaticClassNames(prefix: string, icon: IconPreviewIcon) {
+  return icon.aliases?.length
+    ? icon.aliases
+    : [`icon-${prefix}--${icon.name}`]
+}
+
+function getIconPages(icon: IconPreviewIcon) {
+  return icon.entries?.includes('GLOBAL')
+    ? ['global', ...(icon.pages || [])]
+    : icon.pages || []
 }
 
 function formatMeta(meta: string[]) {

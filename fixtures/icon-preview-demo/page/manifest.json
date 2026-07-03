@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "mode": "page",
+  "global": [
+    {
+      "file": "iconcat.d10a12b165.css",
+      "hash": "d10a12b165",
+      "href": "/assets/iconcat.d10a12b165.css",
+      "icons": 1,
+      "priority": true
+    }
+  ],
+  "pages": {
+    "src/app/page.tsx": [
+      {
+        "file": "iconcat.c43e4c512e.css",
+        "hash": "c43e4c512e",
+        "href": "/assets/iconcat.c43e4c512e.css",
+        "icons": 2
+      }
+    ],
+    "src/app/settings/page.tsx": [
+      {
+        "file": "iconcat.2355e9b9d1.css",
+        "hash": "2355e9b9d1",
+        "href": "/assets/iconcat.2355e9b9d1.css",
+        "icons": 2
+      }
+    ]
+  },
+  "pageRoutes": {
+    "/": "src/app/page.tsx",
+    "/settings": "src/app/settings/page.tsx"
+  },
+  "routes": {
+    "src/app/page.tsx": [
+      "src/app/layout.tsx",
+      "src/app/page.tsx"
+    ],
+    "src/app/settings/page.tsx": [
+      "src/app/layout.tsx",
+      "src/app/settings/page.tsx"
+    ]
+  },
+  "icons": 5
+}

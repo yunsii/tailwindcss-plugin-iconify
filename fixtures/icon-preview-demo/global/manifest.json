@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "mode": "global",
+  "files": {
+    "priority": {
+      "file": "iconcat.d10a12b165.css",
+      "hash": "d10a12b165",
+      "href": "/assets/iconcat.d10a12b165.css",
+      "icons": 1
+    },
+    "normal": {
+      "file": "iconcat.8df4fb30ae.css",
+      "hash": "8df4fb30ae",
+      "href": "/assets/iconcat.8df4fb30ae.css",
+      "icons": 4
+    }
+  },
+  "icons": 5
+}

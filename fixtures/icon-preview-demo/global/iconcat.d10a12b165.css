@@ -1,0 +1,13 @@
+.icon-\[local-demo--settings-gear\] {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  -webkit-mask-image: var(--svg);
+  mask-image: var(--svg);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linejoin='round' stroke-width='2' d='M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z'/%3E%3Cpath fill='none' stroke='black' stroke-linejoin='round' stroke-width='2' d='m4.9 9.7 1.6-2.8 2 .8a7 7 0 0 1 2-1.2L10.8 4h2.4l.3 2.5a7 7 0 0 1 2 1.2l2-.8 1.6 2.8-1.8 1.5a7 7 0 0 1 0 2.3l1.8 1.5-1.6 2.8-2-.8a7 7 0 0 1-2 1.2l-.3 2.5h-2.4l-.3-2.5a7 7 0 0 1-2-1.2l-2 .8-1.6-2.8 1.8-1.5a7 7 0 0 1 0-2.3z'/%3E%3C/svg%3E");
+}

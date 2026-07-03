@@ -96,6 +96,8 @@ export interface IconcatModuleCacheInput {
 }
 
 export interface IconcatModuleCacheValue {
+  allowlistIcons: import('@iconcat/core').IconcatCatalogIcons
+  classNames: import('@iconcat/core').IconcatIconClassNames
   icons: import('@iconcat/core').IconcatCatalogIcons
   diagnostics: IconcatDiagnostic[]
 }
@@ -132,6 +134,8 @@ export interface WriteIconCatalogResult extends ExtractIconCatalogResult {
 }
 
 export interface EntryIconUsage {
+  allowlistIcons?: import('@iconcat/core').IconcatCatalogIcons
+  classNames?: import('@iconcat/core').IconcatIconClassNames
   name: string
   file: string
   icons: import('@iconcat/core').IconcatCatalogIcons
@@ -141,6 +145,8 @@ export interface EntryIconUsage {
 }
 
 export interface ModuleIconUsage {
+  allowlistIcons: import('@iconcat/core').IconcatCatalogIcons
+  classNames: import('@iconcat/core').IconcatIconClassNames
   file: string
   icons: import('@iconcat/core').IconcatCatalogIcons
 }

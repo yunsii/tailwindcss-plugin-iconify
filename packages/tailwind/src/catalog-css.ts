@@ -116,11 +116,12 @@ export function createIconcatCSSArtifact(
           icons: countCatalogIcons(result.catalog),
         }, null, 2)}\n`,
       )
-      writeCatalogIconPreview({
+      await writeCatalogIconPreview({
         catalog: normalizeIconcatCatalog(result.catalog),
         cwd,
         manifest,
         options,
+        pages: undefined,
         title: 'Iconcat extracted icons',
       })
       if (options.clean) {
@@ -209,6 +210,7 @@ async function writeGlobalCSSArtifact(
     cwd,
     manifest,
     options,
+    pages: undefined,
     title: 'Iconcat extracted icons',
   })
 
@@ -303,6 +305,7 @@ async function writePageCSSArtifact(
     cwd,
     manifest,
     options,
+    pages: createPreviewPages(pageRoutes),
     title: 'Iconcat extracted icons',
   })
 
@@ -556,6 +559,7 @@ function writeCatalogIconPreview(
     cwd: string
     manifest: string
     options: IconcatCSSArtifactOptions
+    pages?: Array<{ label: string, value: string }>
     title: string
   },
 ) {
@@ -568,7 +572,10 @@ function writeCatalogIconPreview(
     ? resolve(input.cwd, input.options.preview)
     : resolve(dirname(resolve(input.cwd, input.manifest)), 'icons.html')
 
-  writeIconPreviewFile(previewFile, iconSets, { title: input.title })
+  writeIconPreviewFile(previewFile, iconSets, {
+    pages: input.pages,
+    title: input.title,
+  })
 }
 
 function catalogToPreviewSets(
@@ -582,16 +589,48 @@ function catalogToPreviewSets(
     return iconifyJsonToPreviewSet(prefix, iconSetJson, names, (icon) => {
       const code = `${options.prefix || 'icon'}-[${prefix}--${icon.name}]`
       const entries = getCatalogIconEntries(catalog, prefix, icon.name)
+      const pages = getCatalogIconPages(catalog, prefix, icon.name)
+      const previewEntries = [
+        ...entries,
+        ...(isCatalogIconGlobal(catalog, prefix, icon.name) ? ['GLOBAL'] : []),
+      ]
+      const usedClasses = getCatalogIconClassNames(catalog, prefix, icon.name)
       const mapped: IconPreviewIcon = {
         ...icon,
+        aliases: [`${options.prefix || 'icon'}-${prefix}--${icon.name}`],
+        allowlisted: isCatalogIconAllowlisted(catalog, prefix, icon.name),
         code,
+        entries: previewEntries,
+        pages,
         searchText: `${prefix}--${icon.name}`,
-        meta: entries,
+        usedClasses,
+        meta: previewEntries,
       }
 
       return mapped
     })
   })
+}
+
+function isCatalogIconGlobal(
+  catalog: IconcatCatalog,
+  prefix: string,
+  name: string,
+) {
+  return Object.values(catalog.entries || {})
+    .some((entry) =>
+      (entry.scope === 'global' || entry.priority)
+      && entry.icons[prefix]?.includes(name))
+}
+
+function createPreviewPages(pageRoutes: Record<string, string>) {
+  return [
+    { label: 'Global', value: 'global' },
+    ...Object.keys(pageRoutes).sort().map((route) => ({
+      label: route,
+      value: route,
+    })),
+  ]
 }
 
 function getCatalogIconEntries(
@@ -603,6 +642,49 @@ function getCatalogIconEntries(
     .filter(([, entry]) => entry.icons[prefix]?.includes(name))
     .map(([entryName]) => entryName)
     .sort()
+}
+
+function getCatalogIconClassNames(
+  catalog: IconcatCatalog,
+  prefix: string,
+  name: string,
+) {
+  const key = `${prefix}:${name}`
+  return [
+    ...new Set(
+      Object.values(catalog.entries || {})
+        .flatMap((entry) => entry.classNames?.[key] || []),
+    ),
+  ].sort()
+}
+
+function getCatalogIconPages(
+  catalog: IconcatCatalog,
+  prefix: string,
+  name: string,
+) {
+  const pageRoutes = getPageModePageRoutes(Object.keys(catalog.entries || {}))
+  const routes = getPageModeRoutes(catalog)
+  const entryNames = getCatalogIconEntries(catalog, prefix, name)
+  const pages = new Set<string>()
+
+  for (const [route, entryName] of Object.entries(pageRoutes)) {
+    const routeEntries = routes[entryName] || [entryName]
+    if (routeEntries.some((entry) => entryNames.includes(entry))) {
+      pages.add(route)
+    }
+  }
+
+  return [...pages].sort()
+}
+
+function isCatalogIconAllowlisted(
+  catalog: IconcatCatalog,
+  prefix: string,
+  name: string,
+) {
+  return Object.values(catalog.entries || {})
+    .some((entry) => entry.allowlistIcons?.[prefix]?.includes(name))
 }
 
 async function removeStaleHashedCSS(

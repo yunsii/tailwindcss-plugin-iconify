@@ -6,11 +6,12 @@ import {
   defineIconcatCatalog,
   mergeCatalogIcons,
   normalizeCatalogIcons,
+  normalizeIconClassNames,
 } from '@iconcat/core'
 import fg from 'fast-glob'
 import { dirname, resolve } from 'pathe'
 
-import type { IconcatDiagnostic } from '@iconcat/core'
+import type { IconcatDiagnostic, IconcatIconClassNames } from '@iconcat/core'
 
 import { getContentHash } from './cache'
 import { createEsbuildBundler } from './esbuild'
@@ -59,6 +60,8 @@ export async function extractIconCatalog(
     const result = await extractModuleIcons(mod, config)
     moduleUsages.set(mod.file, {
       file: mod.file,
+      allowlistIcons: result.allowlistIcons,
+      classNames: result.classNames,
       icons: result.icons,
     })
     diagnostics.push(...result.diagnostics)
@@ -70,9 +73,17 @@ export async function extractIconCatalog(
     const icons = mergeCatalogIcons(
       ...entry.modules.map((moduleFile) => moduleUsages.get(moduleFile)?.icons),
     )
+    const allowlistIcons = mergeCatalogIcons(
+      ...entry.modules.map((moduleFile) => moduleUsages.get(moduleFile)?.allowlistIcons),
+    )
+    const classNames = mergeIconClassNames(
+      ...entry.modules.map((moduleFile) => moduleUsages.get(moduleFile)?.classNames),
+    )
     return {
       name: entry.name,
       file: entry.file,
+      allowlistIcons,
+      classNames,
       icons,
       modules: entry.modules,
       priority,
@@ -89,6 +100,8 @@ export async function extractIconCatalog(
       return {
         name: file,
         file,
+        allowlistIcons: result.allowlistIcons,
+        classNames: result.classNames,
         icons: result.icons,
         modules: [file],
         priority: undefined,
@@ -109,6 +122,8 @@ export async function extractIconCatalog(
   const catalogEntries = allEntryUsages.map((entry) => [
     entry.name,
     {
+      allowlistIcons: entry.allowlistIcons,
+      classNames: entry.classNames,
       icons: entry.icons,
       modules: entry.modules,
       priority: entry.priority,
@@ -139,6 +154,20 @@ export async function extractIconCatalog(
   await config.cache?.flush?.()
 
   return result
+}
+
+function mergeIconClassNames(
+  ...items: Array<IconcatIconClassNames | undefined>
+): IconcatIconClassNames {
+  const merged: Record<string, string[]> = Object.create(null)
+
+  for (const item of items) {
+    for (const [key, values] of Object.entries(item || {})) {
+      ;(merged[key] || (merged[key] = [])).push(...values)
+    }
+  }
+
+  return normalizeIconClassNames(merged)
 }
 
 async function extractModuleIcons(

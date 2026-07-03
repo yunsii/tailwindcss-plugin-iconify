@@ -8,11 +8,15 @@ export interface IconcatCatalog {
 export type IconcatCatalogIcons = Record<string, string[]>
 
 export interface IconcatEntryCatalog {
+  allowlistIcons?: IconcatCatalogIcons
+  classNames?: IconcatIconClassNames
   icons: IconcatCatalogIcons
   modules?: string[]
   priority?: boolean
   scope?: IconcatEntryScope
 }
+
+export type IconcatIconClassNames = Record<string, string[]>
 
 export type IconcatEntryScope = 'global' | 'page'
 
@@ -43,6 +47,12 @@ export function normalizeIconcatCatalog(
             entryName,
             {
               ...entry,
+              allowlistIcons: entry.allowlistIcons
+                ? normalizeCatalogIcons(entry.allowlistIcons)
+                : undefined,
+              classNames: entry.classNames
+                ? normalizeIconClassNames(entry.classNames)
+                : undefined,
               icons: normalizeCatalogIcons(entry.icons),
               modules: entry.modules ? [...new Set(entry.modules)].sort() : undefined,
               priority: entry.priority || undefined,
@@ -52,6 +62,17 @@ export function normalizeIconcatCatalog(
         )
       : undefined,
   }
+}
+
+export function normalizeIconClassNames(
+  classNames: IconcatIconClassNames,
+): IconcatIconClassNames {
+  return Object.fromEntries(
+    Object.entries(classNames)
+      .filter(([, values]) => values.length > 0)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([icon, values]) => [icon, [...new Set(values)].sort()]),
+  )
 }
 
 export function normalizeCatalogIcons(

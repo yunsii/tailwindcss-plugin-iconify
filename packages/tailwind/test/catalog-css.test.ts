@@ -117,7 +117,7 @@ describe('testing catalog plugin options', () => {
     const previewHtml = await readFile(resolve(cwd, '.iconcat/icons.html'), 'utf8')
     expect(previewHtml).toContain('Iconcat extracted icons')
     expect(previewHtml).toContain('data-copy="icon-[mdi-light--home]"')
-    expect(previewHtml).toContain('data-search="cog mdi-light:cog icon-[mdi-light--cog] mdi-light--cog src/app/settings/page.tsx"')
+    expect(previewHtml).toContain('data-search="cog mdi-light:cog icon-[mdi-light--cog] icon-mdi-light--cog src/app/settings/page.tsx')
     expect(previewHtml).toContain('src/app/layout.tsx')
   })
 

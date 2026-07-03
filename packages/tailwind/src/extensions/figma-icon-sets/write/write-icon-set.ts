@@ -55,7 +55,11 @@ export function writeIconSet(options: WriteIconSetOptions): WriteIconSetResult {
 }
 
 export function writeIconPreview(path: string, iconSets: IconSet[]) {
-  writeIconPreviewFile(path, iconSets.map((iconSet) => iconSetToPreviewSet(iconSet)))
+  writeIconPreviewFile(
+    path,
+    iconSets.map((iconSet) => iconSetToPreviewSet(iconSet)),
+    { fixedColorLabel: 'Fixed Figma colors' },
+  )
 }
 
 function hasUnchangedIconContent(options: Pick<WriteIconSetOptions, 'prevIconSet' | 'addedIconNames' | 'updatedIconNames' | 'removedIconNames' | 'mode'>) {

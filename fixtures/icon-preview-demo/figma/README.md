@@ -8,5 +8,5 @@ whether they follow the preview color controls or keep hard-coded Figma colors.
 Regenerate the fixture after changing preview rendering:
 
 ```bash
-pnpm --dir packages/tailwind exec tsx ../../fixtures/figma-icon-preview-demo/generate.ts
+pnpm --dir packages/tailwind exec tsx ../../fixtures/icon-preview-demo/figma/generate.ts
 ```

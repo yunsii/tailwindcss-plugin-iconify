@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   generateFigmaIconPreviewDemo,
   outputDir,
-} from '../../../fixtures/figma-icon-preview-demo/generate'
+} from '../../../fixtures/icon-preview-demo/figma/generate'
 
 describe('figma icon preview demo fixture', () => {
   it('generates the checked-in preview fixture', () => {
@@ -21,9 +21,10 @@ describe('figma icon preview demo fixture', () => {
     expect(html).toContain('id="search"')
     expect(html).toContain('id="custom-color"')
     expect(html).toContain('data-color="#2563eb"')
-    expect(html).toContain('data-copy="figma-demo:alert-triangle"')
-    expect(html).toContain('data-search="copy-document figma-demo:copy-document"')
-    expect(html).toContain('data-copy="figma-demo:figma-brand-hardcoded-fill"')
+    expect(html).toContain('data-copy="icon-[figma-demo--alert-triangle]"')
+    expect(html).toContain('data-copy="icon-figma-demo--alert-triangle"')
+    expect(html).toContain('data-search="copy-document figma-demo:copy-document icon-[figma-demo--copy-document] icon-figma-demo--copy-document"')
+    expect(html).toContain('data-copy="icon-[figma-demo--figma-brand-hardcoded-fill]"')
     expect(html).toContain('figma-node-selected-state-extra-long-name')
     expect(html).toContain('fill="#0ea5e9"')
     expect(iconsJson).toContain('"prefix": "figma-demo"')

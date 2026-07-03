@@ -4,7 +4,7 @@ import { format } from 'node:util'
 import { IconSet } from '@iconify/tools'
 import { dirname, resolve } from 'pathe'
 
-import { writeIconifyJSONs } from '../../packages/tailwind/src/extensions/figma-icon-sets/write'
+import { writeIconifyJSONs } from '../../../packages/tailwind/src/extensions/figma-icon-sets/write'
 
 export const outputDir = dirname(new URL(import.meta.url).pathname)
 

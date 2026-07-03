@@ -204,9 +204,11 @@ deletions. If a sync produces only timestamp changes, there should be no
 `icons.json` diff to review.
 
 The generated `icons.html` file is a static review aid. It includes a searchable
-grid, icon-set sections, icon names, copy buttons for `prefix:name`
-identifiers, preview color controls, and adapts to light/dark system color
-schemes. Within each icon set, the preview groups icons into recolorable
+grid, icon-set sections, icon names, Tailwind copy buttons for bracket and
+static classes, preview color controls, and adapts to light/dark system color
+schemes. The `prefix:name` Iconify identifier remains searchable, but the
+primary copy actions follow Tailwind usage such as `icon-[prefix--name]` and
+`icon-prefix--name`. Within each icon set, the preview groups icons into recolorable
 `currentColor` icons and fixed-color Figma artwork. It is not required by
 Iconcat runtime or framework adapters, but it is useful to commit when the team
 wants visual diffs next to the generated JSON.

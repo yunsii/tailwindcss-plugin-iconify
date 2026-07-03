@@ -2,15 +2,23 @@ import {
   getIconNames,
   iconNameMapToCatalogIcons,
   mergeCatalogIcons,
+  normalizeIconClassNames,
   parseDynamicIconValue,
   parseIconName,
 } from '@iconcat/core'
 
-import type { IconcatCatalogIcons, IconcatDiagnostic } from '@iconcat/core'
+import type {
+  IconcatCatalogIcons,
+  IconcatDiagnostic,
+  IconcatIconClassNames,
+  IconcatIconName,
+} from '@iconcat/core'
 
 import type { IconcatExtractorIconSet, IconcatExtractorOptions } from './config'
 
 export interface ExtractSourceIconsResult {
+  allowlistIcons: IconcatCatalogIcons
+  classNames: IconcatIconClassNames
   icons: IconcatCatalogIcons
   diagnostics: IconcatDiagnostic[]
 }
@@ -20,15 +28,21 @@ export function extractSourceIcons(
   options: IconcatExtractorOptions = {},
   file?: string,
 ): ExtractSourceIconsResult {
-  const iconMaps = [
-    extractClassIcons(code, options),
-    ...(options.stringLiterals === false ? [] : [extractStringLiteralIcons(code)]),
-    ...(options.iconcatDefinitions === false ? [] : [extractDefinedIconcatIcons(code)]),
-  ]
+  const classIcons = extractClassIcons(code, options)
+  const stringLiteralIcons = options.stringLiterals === false
+    ? {}
+    : extractStringLiteralIcons(code)
+  const allowlistIcons = options.iconcatDefinitions === false
+    ? {}
+    : extractDefinedIconcatIcons(code)
   const diagnostics: IconcatDiagnostic[] = []
   const invalidIcons: string[] = []
 
-  const icons = filterValidIcons(mergeCatalogIcons(...iconMaps), options, invalidIcons)
+  const icons = filterValidIcons(
+    mergeCatalogIcons(classIcons.icons, stringLiteralIcons, allowlistIcons),
+    options,
+    invalidIcons,
+  )
 
   invalidIcons.forEach((icon) => {
     diagnostics.push({
@@ -39,26 +53,39 @@ export function extractSourceIcons(
   })
 
   return {
+    allowlistIcons: intersectCatalogIcons(allowlistIcons, icons),
+    classNames: filterClassNames(classIcons.classNames, icons),
     icons,
     diagnostics,
   }
 }
 
+interface ExtractClassIconsResult {
+  icons: IconcatCatalogIcons
+  classNames: IconcatIconClassNames
+}
+
 function extractClassIcons(
   code: string,
   options: IconcatExtractorOptions,
-): IconcatCatalogIcons {
+): ExtractClassIconsResult {
   const prefixes = options.classPrefixes || ['icon']
   const found: string[] = []
+  const classNames: Record<string, string[]> = Object.create(null)
 
   for (const token of extractTailwindCandidates(code)) {
     const parsed = parseClassIconToken(token, prefixes)
     if (parsed) {
       found.push(`${parsed.prefix}:${parsed.name}`)
+      const key = formatIconKey(parsed)
+      ;(classNames[key] || (classNames[key] = [])).push(token)
     }
   }
 
-  return iconNameMapToCatalogIconsFrom(found)
+  return {
+    icons: iconNameMapToCatalogIconsFrom(found),
+    classNames: normalizeIconClassNames(classNames),
+  }
 }
 
 function extractTailwindCandidates(code: string) {
@@ -217,4 +244,43 @@ function iconSetContains(
 
 function iconNameMapToCatalogIconsFrom(values: string[]) {
   return iconNameMapToCatalogIcons(getIconNames(values))
+}
+
+function formatIconKey(icon: IconcatIconName) {
+  return `${icon.prefix}:${icon.name}`
+}
+
+function filterClassNames(
+  classNames: IconcatIconClassNames,
+  icons: IconcatCatalogIcons,
+) {
+  const filtered: IconcatIconClassNames = {}
+  for (const [key, values] of Object.entries(classNames)) {
+    const parsed = parseIconName(key)
+    if (parsed && icons[parsed.prefix]?.includes(parsed.name)) {
+      filtered[key] = values
+    }
+  }
+  return normalizeIconClassNames(filtered)
+}
+
+function intersectCatalogIcons(
+  left: IconcatCatalogIcons,
+  right: IconcatCatalogIcons,
+) {
+  return normalizeCatalogIconIntersection(left, right)
+}
+
+function normalizeCatalogIconIntersection(
+  left: IconcatCatalogIcons,
+  right: IconcatCatalogIcons,
+) {
+  const result: IconcatCatalogIcons = {}
+  for (const [prefix, names] of Object.entries(left)) {
+    const validNames = names.filter((name) => right[prefix]?.includes(name))
+    if (validNames.length) {
+      result[prefix] = validNames
+    }
+  }
+  return result
 }

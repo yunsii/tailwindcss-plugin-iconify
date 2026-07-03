@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iconcat extracted icons</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f8fafc; --panel: #ffffff; --text: #111827; --muted: #6b7280; --border: #d1d5db; --accent: #2563eb; --preview-color: #111827; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #111827; --panel: #1f2937; --text: #f9fafb; --muted: #9ca3af; --border: #374151; --accent: #60a5fa; --preview-color: #f9fafb; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    header { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(12px); }
+    .toolbar { display: grid; grid-template-columns: 1fr minmax(220px, 360px); gap: 16px; align-items: center; max-width: 1280px; margin: 0 auto; padding: 16px 24px 12px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; max-width: 1280px; margin: 0 auto; padding: 0 24px 16px; }
+    .page-filter { display: flex; flex-wrap: wrap; gap: 8px; max-width: 1280px; margin: 0 auto; padding: 0 24px 16px; }
+    .page-button, .copy-chip { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; font: inherit; font-size: 12px; padding: 4px 8px; }
+    .page-button[aria-pressed="true"], .copy-chip:hover { border-color: var(--accent); color: var(--accent); }
+    .color-button { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 999px; background: var(--swatch); cursor: pointer; padding: 0; }
+    .color-button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+    input[type="color"] { width: 40px; height: 28px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); cursor: pointer; padding: 2px; }
+    h1 { margin: 0; font-size: 20px; line-height: 1.2; }
+    .meta { margin-top: 4px; color: var(--muted); }
+    input { width: 100%; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); padding: 10px 12px; font: inherit; }
+    main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+    .icon-set + .icon-set { margin-top: 28px; }
+    .section-heading { align-items: baseline; display: flex; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+    h2 { margin: 0; font-size: 16px; line-height: 1.25; }
+    .section-heading span { color: var(--muted); }
+    .icon-group + .icon-group { margin-top: 18px; }
+    .group-heading { color: var(--muted); font-size: 12px; font-weight: 700; margin: 0 0 8px; text-transform: uppercase; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+    .icon-card { position: relative; display: grid; gap: 10px; align-content: start; min-height: 156px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 14px; }
+    .icon-card[hidden] { display: none; }
+    .icon-preview { display: grid; place-items: center; min-height: 56px; color: var(--preview-color); }
+    .icon-preview svg { width: 36px; height: 36px; }
+    .icon-name { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .badge-row, .copy-row, .used-row { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .badge { border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 1; padding: 4px 7px; text-transform: uppercase; }
+    .used-row { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+    .used-row span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+    .icon-meta { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 640px) { .toolbar { grid-template-columns: 1fr; padding: 14px 16px; } main { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="toolbar">
+      <div>
+        <h1>Iconcat extracted icons</h1>
+        <div class="meta"><span id="visible-count">5</span> / 5 icons</div>
+      </div>
+      <input id="search" type="search" placeholder="Search icons..." autocomplete="off">
+    </div>
+
+    <div class="controls" aria-label="Preview color">
+      <button class="color-button" type="button" data-color="#111827" style="--swatch: #111827" aria-label="Preview in neutral" aria-pressed="true"></button>
+      <button class="color-button" type="button" data-color="#2563eb" style="--swatch: #2563eb" aria-label="Preview in blue" aria-pressed="false"></button>
+      <button class="color-button" type="button" data-color="#16a34a" style="--swatch: #16a34a" aria-label="Preview in green" aria-pressed="false"></button>
+      <button class="color-button" type="button" data-color="#dc2626" style="--swatch: #dc2626" aria-label="Preview in red" aria-pressed="false"></button>
+      <input id="custom-color" type="color" value="#7c3aed" aria-label="Custom preview color">
+    </div>
+  </header>
+  <main>
+      <section class="icon-set" data-prefix="local-demo">
+        <div class="section-heading">
+          <h2>local-demo</h2>
+          <span>5 icons</span>
+        </div>
+        <section class="icon-group">
+          <h3 class="group-heading">Supports color (3)</h3>
+          <div class="grid">
+          <article class="icon-card" data-name="chart-line" data-pages="/" data-search="chart-line local-demo:chart-line icon-[local-demo--chart-line] icon-local-demo--chart-line hover:icon-[local-demo--chart-line] src/app/page.tsx / local-demo--chart-line">
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 18 9 12l4 4 7-10"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M4 20h16"/></svg></div>
+            <div class="icon-name" title="chart-line">chart-line</div>
+            <div class="copy-row">
+              <button class="copy-chip" type="button" data-copy="icon-[local-demo--chart-line]" title="Copy icon-[local-demo--chart-line]">Bracket</button>
+              <button class="copy-chip" type="button" data-copy="icon-local-demo--chart-line" title="Copy icon-local-demo--chart-line">Static</button>
+            </div>
+            <div class="used-row" aria-label="Used classes">
+              <span>hover:icon-[local-demo--chart-line]</span>
+            </div>
+            <div class="icon-meta" title="src/app/page.tsx">src/app/page.tsx</div>
+          </article>
+          <article class="icon-card" data-name="layer-stack" data-pages="/settings" data-search="layer-stack local-demo:layer-stack icon-[local-demo--layer-stack] icon-local-demo--layer-stack src/app/settings/page.tsx /settings local-demo--layer-stack">
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></g></svg></div>
+            <div class="icon-name" title="layer-stack">layer-stack</div>
+            <div class="copy-row">
+              <button class="copy-chip" type="button" data-copy="icon-[local-demo--layer-stack]" title="Copy icon-[local-demo--layer-stack]">Bracket</button>
+              <button class="copy-chip" type="button" data-copy="icon-local-demo--layer-stack" title="Copy icon-local-demo--layer-stack">Static</button>
+            </div>
+            <div class="used-row" aria-label="Used classes">
+              <span>icon-local-demo--layer-stack</span>
+            </div>
+            <div class="icon-meta" title="src/app/settings/page.tsx">src/app/settings/page.tsx</div>
+          </article>
+          <article class="icon-card" data-name="settings-gear" data-pages="global / /settings" data-search="settings-gear local-demo:settings-gear icon-[local-demo--settings-gear] icon-local-demo--settings-gear src/app/layout.tsx GLOBAL / /settings local-demo--settings-gear">
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/><path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="m4.9 9.7 1.6-2.8 2 .8a7 7 0 0 1 2-1.2L10.8 4h2.4l.3 2.5a7 7 0 0 1 2 1.2l2-.8 1.6 2.8-1.8 1.5a7 7 0 0 1 0 2.3l1.8 1.5-1.6 2.8-2-.8a7 7 0 0 1-2 1.2l-.3 2.5h-2.4l-.3-2.5a7 7 0 0 1-2-1.2l-2 .8-1.6-2.8 1.8-1.5a7 7 0 0 1 0-2.3z"/></svg></div>
+            <div class="icon-name" title="settings-gear">settings-gear</div>
+            <div class="copy-row">
+              <button class="copy-chip" type="button" data-copy="icon-[local-demo--settings-gear]" title="Copy icon-[local-demo--settings-gear]">Bracket</button>
+              <button class="copy-chip" type="button" data-copy="icon-local-demo--settings-gear" title="Copy icon-local-demo--settings-gear">Static</button>
+            </div>
+            <div class="used-row" aria-label="Used classes">
+              <span>icon-[local-demo--settings-gear]</span>
+            </div>
+            <div class="icon-meta" title="src/app/layout.tsx, GLOBAL">src/app/layout.tsx, GLOBAL</div>
+          </article>
+          </div>
+        </section>
+        <section class="icon-group">
+          <h3 class="group-heading">Fixed colors (2)</h3>
+          <div class="grid">
+          <article class="icon-card" data-name="brand-badge" data-pages="/" data-search="brand-badge local-demo:brand-badge icon-[local-demo--brand-badge] icon-local-demo--brand-badge src/app/page.tsx / allowlist allowlisted local-demo--brand-badge">
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" fill="#0ea5e9" rx="8"/><path fill="#ffffff" d="M9 10h14v4H9z"/><path fill="#f97316" d="M9 16h8v7H9z"/><circle cx="22" cy="21" r="3" fill="#22c55e"/></svg></div>
+            <div class="icon-name" title="brand-badge">brand-badge</div>
+            <div class="badge-row"><span class="badge">Allowlisted</span></div>
+            <div class="copy-row">
+              <button class="copy-chip" type="button" data-copy="icon-[local-demo--brand-badge]" title="Copy icon-[local-demo--brand-badge]">Bracket</button>
+              <button class="copy-chip" type="button" data-copy="icon-local-demo--brand-badge" title="Copy icon-local-demo--brand-badge">Static</button>
+            </div>
+
+            <div class="icon-meta" title="src/app/page.tsx">src/app/page.tsx</div>
+          </article>
+          <article class="icon-card" data-name="palette-fixed" data-pages="/settings" data-search="palette-fixed local-demo:palette-fixed icon-[local-demo--palette-fixed] icon-local-demo--palette-fixed focus:icon-[local-demo--palette-fixed] src/app/settings/page.tsx /settings local-demo--palette-fixed">
+            <div class="icon-preview" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 32 32"><path fill="#8b5cf6" d="M16 3 29 16 16 29 3 16z"/><path fill="#fef3c7" d="M16 10 22 16 16 22 10 16z"/></svg></div>
+            <div class="icon-name" title="palette-fixed">palette-fixed</div>
+            <div class="copy-row">
+              <button class="copy-chip" type="button" data-copy="icon-[local-demo--palette-fixed]" title="Copy icon-[local-demo--palette-fixed]">Bracket</button>
+              <button class="copy-chip" type="button" data-copy="icon-local-demo--palette-fixed" title="Copy icon-local-demo--palette-fixed">Static</button>
+            </div>
+            <div class="used-row" aria-label="Used classes">
+              <span>focus:icon-[local-demo--palette-fixed]</span>
+            </div>
+            <div class="icon-meta" title="src/app/settings/page.tsx">src/app/settings/page.tsx</div>
+          </article>
+          </div>
+        </section>
+      </section>
+  </main>
+  <script>
+    const search = document.querySelector("#search");
+    const cards = [...document.querySelectorAll(".icon-card")];
+    const pageButtons = [...document.querySelectorAll("[data-page-filter]")];
+    const colorButtons = [...document.querySelectorAll("[data-color]")];
+    const customColor = document.querySelector("#custom-color");
+    const visibleCount = document.querySelector("#visible-count");
+    colorButtons.forEach((button) => {
+      button.addEventListener("click", () => setPreviewColor(button.dataset.color, button));
+    });
+    customColor.addEventListener("input", () => setPreviewColor(customColor.value));
+    pageButtons.forEach((button) => {
+      button.addEventListener("click", () => setPageFilter(button.dataset.pageFilter));
+    });
+    search.addEventListener("input", updateVisibleCards);
+    function updateVisibleCards() {
+      const query = search.value.trim().toLowerCase();
+      const page = document.documentElement.dataset.pageFilter || "all";
+      let visible = 0;
+      for (const card of cards) {
+        const searchMatched = !query || card.dataset.search.toLowerCase().includes(query);
+        const pages = (card.dataset.pages || "").split(" ").filter(Boolean);
+        const pageMatched = page === "all" || pages.includes(page);
+        const matched = searchMatched && pageMatched;
+        card.hidden = !matched;
+        if (matched) visible += 1;
+      }
+      visibleCount.textContent = String(visible);
+    }
+    function setPageFilter(page) {
+      document.documentElement.dataset.pageFilter = page;
+      for (const button of pageButtons) {
+        button.setAttribute("aria-pressed", button.dataset.pageFilter === page ? "true" : "false");
+      }
+      updateVisibleCards();
+    }
+    function setPreviewColor(value, activeButton) {
+      document.documentElement.style.setProperty("--preview-color", value);
+      for (const button of colorButtons) {
+        button.setAttribute("aria-pressed", button === activeButton ? "true" : "false");
+      }
+    }
+    document.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-copy]");
+      if (!button) return;
+      await copyText(button.dataset.copy);
+      const label = button.textContent;
+      button.textContent = "Copied";
+      setTimeout(() => { button.textContent = label; }, 900);
+    });
+    async function copyText(value) {
+      try {
+        await navigator.clipboard?.writeText(value);
+        return;
+      } catch {}
+      const input = document.createElement("textarea");
+      input.value = value;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.append(input);
+      input.select();
+      document.execCommand("copy");
+      input.remove();
+    }
+  </script>
+</body>
+</html>

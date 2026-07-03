@@ -259,6 +259,10 @@ describe('entry graph extraction', () => {
       'custom-dashboard': ['sales'],
       'mdi-light': ['chart-line'],
     })
+    expect(result.catalog.entries?.['src/page.tsx']?.allowlistIcons).toEqual({
+      'custom-dashboard': ['sales'],
+      'mdi-light': ['chart-line'],
+    })
   })
 
   it('ignores common non-icon protocol-like string literals', async () => {
@@ -334,6 +338,13 @@ describe('entry graph extraction', () => {
       'com': ['left', 'right', 'x'],
       'cus': ['pol-play'],
       'svg-spinners': ['180-ring-with-bg'],
+    })
+    expect(result.catalog.entries?.['src/page.tsx']?.classNames).toEqual({
+      'com:left': ['rtl:i-com--left'],
+      'com:right': ['ltr:i-com--right'],
+      'com:x': ['group-hover:!i-com--x'],
+      'cus:pol-play': ['hover:i-cus--pol-play'],
+      'svg-spinners:180-ring-with-bg': ['i-[svg-spinners--180-ring-with-bg]'],
     })
   })
 

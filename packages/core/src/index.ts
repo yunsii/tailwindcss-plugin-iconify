@@ -3,6 +3,7 @@ export {
   mergeCatalogIcons,
   normalizeCatalogIcons,
   normalizeIconcatCatalog,
+  normalizeIconClassNames,
 } from './catalog'
 export type {
   IconcatCatalog,
@@ -10,6 +11,7 @@ export type {
   IconcatDiagnostic,
   IconcatDiagnosticSeverity,
   IconcatEntryCatalog,
+  IconcatIconClassNames,
 } from './catalog'
 
 export {

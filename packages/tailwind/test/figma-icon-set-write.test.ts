@@ -34,8 +34,9 @@ describe('figma icon set writer', () => {
     expect(firstJson.indexOf('"alpha"')).toBeLessThan(firstJson.indexOf('"zeta"'))
     expect(firstHtml).toContain('id="search"')
     expect(firstHtml).toContain('id="custom-color"')
-    expect(firstHtml).toContain('data-copy="demo:alpha"')
-    expect(firstHtml).toContain('data-search="alpha demo:alpha"')
+    expect(firstHtml).toContain('data-copy="icon-[demo--alpha]"')
+    expect(firstHtml).toContain('data-copy="icon-demo--alpha"')
+    expect(firstHtml).toContain('data-search="alpha demo:alpha icon-[demo--alpha] icon-demo--alpha"')
 
     writeIconifyJSONs([createIconSet(222)], {
       mode: 'full-update',
@@ -69,7 +70,8 @@ describe('figma icon set writer', () => {
     expect(previewHtml).toContain('<h2>demo</h2>')
     expect(previewHtml).toContain('Supports color (1)')
     expect(previewHtml).toContain('Fixed Figma colors (1)')
-    expect(previewHtml).toContain('data-copy="demo:brand"')
+    expect(previewHtml).toContain('data-copy="icon-[demo--brand]"')
+    expect(previewHtml).toContain('data-copy="icon-demo--brand"')
   })
 })
 
