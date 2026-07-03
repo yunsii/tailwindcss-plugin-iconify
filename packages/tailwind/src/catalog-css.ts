@@ -20,8 +20,13 @@ import type {
   IconcatCatalog,
 } from '@iconcat/core'
 
+import {
+  iconifyJsonToPreviewSet,
+  writeIconPreviewFile,
+} from './helpers/icon-preview'
 import { ensureLoadIconSet } from './loader'
 
+import type { IconPreviewIcon, IconPreviewSet } from './helpers/icon-preview'
 import type { IconCatalogInput, StaticIconsOptions } from './options'
 
 export interface IconcatCSSArtifactOptions extends StaticIconsOptions {
@@ -30,6 +35,7 @@ export interface IconcatCSSArtifactOptions extends StaticIconsOptions {
   autoGlobalNextPagesApp?: boolean
   output?: string
   manifest?: string
+  preview?: boolean | string
   publicPath?: string
   clean?: boolean
 }
@@ -110,6 +116,13 @@ export function createIconcatCSSArtifact(
           icons: countCatalogIcons(result.catalog),
         }, null, 2)}\n`,
       )
+      writeCatalogIconPreview({
+        catalog: normalizeIconcatCatalog(result.catalog),
+        cwd,
+        manifest,
+        options,
+        title: 'Iconcat extracted icons',
+      })
       if (options.clean) {
         await removeStaleHashedCSS(dirname(outputFile), basename(output), outputFile)
       }
@@ -191,6 +204,13 @@ async function writeGlobalCSSArtifact(
       icons: countCatalogIcons(catalog),
     }, null, 2)}\n`,
   )
+  writeCatalogIconPreview({
+    catalog,
+    cwd,
+    manifest,
+    options,
+    title: 'Iconcat extracted icons',
+  })
 
   if (options.clean) {
     await removeStaleHashedCSS(
@@ -278,6 +298,13 @@ async function writePageCSSArtifact(
       icons: countCatalogIcons(catalog),
     }, null, 2)}\n`,
   )
+  writeCatalogIconPreview({
+    catalog,
+    cwd,
+    manifest,
+    options,
+    title: 'Iconcat extracted icons',
+  })
 
   if (options.clean) {
     await removeStaleHashedCSS(
@@ -521,6 +548,61 @@ function isIconcatCatalog(
   catalog: IconCatalogInput,
 ): catalog is IconcatCatalog {
   return 'version' in catalog && 'icons' in catalog
+}
+
+function writeCatalogIconPreview(
+  input: {
+    catalog: IconcatCatalog
+    cwd: string
+    manifest: string
+    options: IconcatCSSArtifactOptions
+    title: string
+  },
+) {
+  if (input.options.preview === false) {
+    return
+  }
+
+  const iconSets = catalogToPreviewSets(input.catalog, input.options)
+  const previewFile = typeof input.options.preview === 'string'
+    ? resolve(input.cwd, input.options.preview)
+    : resolve(dirname(resolve(input.cwd, input.manifest)), 'icons.html')
+
+  writeIconPreviewFile(previewFile, iconSets, { title: input.title })
+}
+
+function catalogToPreviewSets(
+  catalog: IconcatCatalog,
+  options: IconcatCSSArtifactOptions,
+): IconPreviewSet[] {
+  const icons = normalizeCatalogIcons(catalog.icons)
+
+  return Object.entries(icons).map(([prefix, names]) => {
+    const iconSetJson = ensureLoadIconSet(prefix, options)
+    return iconifyJsonToPreviewSet(prefix, iconSetJson, names, (icon) => {
+      const code = `${options.prefix || 'icon'}-[${prefix}--${icon.name}]`
+      const entries = getCatalogIconEntries(catalog, prefix, icon.name)
+      const mapped: IconPreviewIcon = {
+        ...icon,
+        code,
+        searchText: `${prefix}--${icon.name}`,
+        meta: entries,
+      }
+
+      return mapped
+    })
+  })
+}
+
+function getCatalogIconEntries(
+  catalog: IconcatCatalog,
+  prefix: string,
+  name: string,
+) {
+  return Object.entries(catalog.entries || {})
+    .filter(([, entry]) => entry.icons[prefix]?.includes(name))
+    .map(([entryName]) => entryName)
+    .sort()
 }
 
 async function removeStaleHashedCSS(

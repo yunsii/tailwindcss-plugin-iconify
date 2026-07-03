@@ -176,6 +176,13 @@ The output path keeps one template for configuration simplicity. Iconcat expands
 the `[hash]` placeholder with the generated CSS content hash only. The file name
 does not encode scope or priority; the manifest carries that metadata.
 
+The artifact writer also emits an extracted icon preview next to the manifest by
+default, such as `.iconcat/icons.html`. The preview uses the same icon rendering
+template as Figma icon set previews, supports color swatches and search, copies
+Tailwind bracket classes like `icon-[mdi-light--home]`, and lists the catalog
+entries that contributed each icon. Disable it with `preview: false`, or pass a
+custom preview path with `preview: 'icon-preview/extracted.html'`.
+
 #### Global Mode
 
 ```mermaid
