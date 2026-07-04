@@ -3,9 +3,9 @@
   "mode": "page",
   "global": [
     {
-      "file": "iconcat.d10a12b165.css",
-      "hash": "d10a12b165",
-      "href": "/assets/iconcat.d10a12b165.css",
+      "file": "iconcat.a9678706db.css",
+      "hash": "a9678706db",
+      "href": "/assets/iconcat.a9678706db.css",
       "icons": 1,
       "priority": true
     }
@@ -13,20 +13,46 @@
   "pages": {
     "src/app/page.tsx": [
       {
-        "file": "iconcat.c43e4c512e.css",
-        "hash": "c43e4c512e",
-        "href": "/assets/iconcat.c43e4c512e.css",
-        "icons": 2
+        "file": "iconcat.fb7f306589.css",
+        "hash": "fb7f306589",
+        "href": "/assets/iconcat.fb7f306589.css",
+        "icons": 1
       }
     ],
     "src/app/settings/page.tsx": [
       {
-        "file": "iconcat.2355e9b9d1.css",
-        "hash": "2355e9b9d1",
-        "href": "/assets/iconcat.2355e9b9d1.css",
-        "icons": 2
+        "file": "iconcat.d4a82e5137.css",
+        "hash": "d4a82e5137",
+        "href": "/assets/iconcat.d4a82e5137.css",
+        "icons": 3
       }
     ]
+  },
+  "allowlist": {
+    "files": {
+      "src/app/page.tsx": [
+        {
+          "file": "iconcat.4bc900b1cf.css",
+          "hash": "4bc900b1cf",
+          "href": "/assets/iconcat.4bc900b1cf.css",
+          "icons": 4
+        }
+      ]
+    },
+    "icons": {
+      "logos:react": [
+        "iconcat.4bc900b1cf.css"
+      ],
+      "logos:vue": [
+        "iconcat.4bc900b1cf.css"
+      ],
+      "mdi-light:account": [
+        "iconcat.4bc900b1cf.css"
+      ],
+      "mdi-light:bell": [
+        "iconcat.4bc900b1cf.css"
+      ]
+    }
   },
   "pageRoutes": {
     "/": "src/app/page.tsx",
@@ -42,5 +68,5 @@
       "src/app/settings/page.tsx"
     ]
   },
-  "icons": 5
+  "icons": 9
 }

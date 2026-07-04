@@ -1,62 +1,34 @@
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import process from 'node:process'
 import { format } from 'node:util'
 
 import { dirname, resolve } from 'pathe'
 
-import { createIconcatCSSArtifact } from '../../packages/tailwind/src/catalog-css'
-import { writeIconPreviewFile } from '../../packages/tailwind/src/helpers/icon-preview'
-import { generateFigmaIconPreviewDemo } from './figma/generate'
+import type { IconifyJSON } from '@iconify/types'
 
-import type { IconPreviewSet } from '../../packages/tailwind/src/helpers/icon-preview'
+import { createIconcatCSSArtifact } from '../../packages/tailwind/src/catalog-css'
+import { iconifyJsonToPreviewSet, writeIconPreviewFile } from '../../packages/tailwind/src/helpers/icon-preview'
+import { generateFigmaIconPreviewDemo } from './figma/generate'
 
 export const outputDir = dirname(new URL(import.meta.url).pathname)
 
-const localIconSet: IconPreviewSet = {
-  prefix: 'local-demo',
-  icons: [
-    {
-      name: 'brand-badge',
-      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" fill="#0ea5e9" rx="8"/><path fill="#ffffff" d="M9 10h14v4H9z"/><path fill="#f97316" d="M9 16h8v7H9z"/><circle cx="22" cy="21" r="3" fill="#22c55e"/></svg>',
-      body: '<rect width="32" height="32" fill="#0ea5e9" rx="8"/><path fill="#ffffff" d="M9 10h14v4H9z"/><path fill="#f97316" d="M9 16h8v7H9z"/><circle cx="22" cy="21" r="3" fill="#22c55e"/>',
-    },
-    {
-      name: 'chart-line',
-      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 18 9 12l4 4 7-10"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M4 20h16"/></svg>',
-      body: '<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 18 9 12l4 4 7-10"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M4 20h16"/>',
-    },
-    {
-      name: 'layer-stack',
-      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></g></svg>',
-      body: '<g fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></g>',
-    },
-    {
-      name: 'palette-fixed',
-      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path fill="#8b5cf6" d="M16 3 29 16 16 29 3 16z"/><path fill="#fef3c7" d="M16 10 22 16 16 22 10 16z"/></svg>',
-      body: '<path fill="#8b5cf6" d="M16 3 29 16 16 29 3 16z"/><path fill="#fef3c7" d="M16 10 22 16 16 22 10 16z"/>',
-    },
-    {
-      name: 'settings-gear',
-      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/><path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="m4.9 9.7 1.6-2.8 2 .8a7 7 0 0 1 2-1.2L10.8 4h2.4l.3 2.5a7 7 0 0 1 2 1.2l2-.8 1.6 2.8-1.8 1.5a7 7 0 0 1 0 2.3l1.8 1.5-1.6 2.8-2-.8a7 7 0 0 1-2 1.2l-.3 2.5h-2.4l-.3-2.5a7 7 0 0 1-2-1.2l-2 .8-1.6-2.8 1.8-1.5a7 7 0 0 1 0-2.3z"/></svg>',
-      body: '<path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/><path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="m4.9 9.7 1.6-2.8 2 .8a7 7 0 0 1 2-1.2L10.8 4h2.4l.3 2.5a7 7 0 0 1 2 1.2l2-.8 1.6 2.8-1.8 1.5a7 7 0 0 1 0 2.3l1.8 1.5-1.6 2.8-2-.8a7 7 0 0 1-2 1.2l-.3 2.5h-2.4l-.3-2.5a7 7 0 0 1-2-1.2l-2 .8-1.6-2.8 1.8-1.5a7 7 0 0 1 0-2.3z"/>',
-    },
-  ],
-}
+const require = createRequire(import.meta.url)
+const mdiLightIconSet = require('@iconify-json/mdi-light/icons.json') as IconifyJSON
+const logosIconSet = require('@iconify-json/logos/icons.json') as IconifyJSON
+
+const extractedMdiLightIcons = ['chart-line', 'settings', 'layers', 'account', 'bell'] as const
+const extractedLogosIcons = ['figma', 'react', 'vue', 'typescript-icon'] as const
+const localMdiLightIcons = ['home', 'star'] as const
+const localLogosIcons = ['nextjs-icon', 'vitejs'] as const
+const localPreviewSets = [
+  iconifyJsonToPreviewSet('mdi-light', mdiLightIconSet, [...localMdiLightIcons]),
+  iconifyJsonToPreviewSet('logos', logosIconSet, [...localLogosIcons]),
+]
 
 const iconSets = {
-  'local-demo': {
-    prefix: 'local-demo',
-    icons: Object.fromEntries(
-      localIconSet.icons.map((icon) => [
-        icon.name,
-        {
-          body: icon.body || '',
-          height: icon.svg.includes('width="32"') ? 32 : 24,
-          width: icon.svg.includes('width="32"') ? 32 : 24,
-        },
-      ]),
-    ),
-  },
+  'mdi-light': pickIconSet(mdiLightIconSet, extractedMdiLightIcons),
+  'logos': pickIconSet(logosIconSet, extractedLogosIcons),
 }
 
 export async function generateIconPreviewDemo() {
@@ -68,9 +40,10 @@ export async function generateIconPreviewDemo() {
 
   writeIconPreviewFile(
     resolve(outputDir, 'local/icons.html'),
-    [localIconSet],
+    localPreviewSets,
     { title: 'Local icon set preview' },
   )
+  writeLocalJsonFixture()
 
   await createIconcatCSSArtifact({
     artifactMode: 'global',
@@ -83,36 +56,41 @@ export async function generateIconPreviewDemo() {
     catalog: {
       version: 1,
       icons: {
-        'local-demo': ['brand-badge', 'chart-line', 'layer-stack', 'palette-fixed', 'settings-gear'],
+        'mdi-light': [...extractedMdiLightIcons],
+        'logos': [...extractedLogosIcons],
       },
       entries: {
         'src/app/layout.tsx': {
           classNames: {
-            'local-demo:settings-gear': ['icon-[local-demo--settings-gear]'],
+            'mdi-light:settings': ['icon-[mdi-light--settings]'],
           },
           priority: true,
           icons: {
-            'local-demo': ['settings-gear'],
+            'mdi-light': ['settings'],
           },
         },
         'src/app/page.tsx': {
           allowlistIcons: {
-            'local-demo': ['brand-badge'],
+            'mdi-light': ['account', 'bell'],
+            'logos': ['react', 'vue'],
           },
           classNames: {
-            'local-demo:chart-line': ['hover:icon-[local-demo--chart-line]'],
+            'mdi-light:chart-line': ['hover:icon-[mdi-light--chart-line]'],
           },
           icons: {
-            'local-demo': ['brand-badge', 'chart-line'],
+            'mdi-light': ['chart-line'],
+            'logos': ['react', 'vue'],
           },
         },
         'src/app/settings/page.tsx': {
           classNames: {
-            'local-demo:layer-stack': ['icon-local-demo--layer-stack'],
-            'local-demo:palette-fixed': ['focus:icon-[local-demo--palette-fixed]'],
+            'logos:figma': ['focus:icon-[logos--figma]'],
+            'logos:typescript-icon': ['icon-[logos--typescript-icon]'],
+            'mdi-light:layers': ['icon-mdi-light--layers'],
           },
           icons: {
-            'local-demo': ['layer-stack', 'palette-fixed'],
+            'mdi-light': ['layers'],
+            'logos': ['figma', 'typescript-icon'],
           },
         },
       },
@@ -130,38 +108,43 @@ export async function generateIconPreviewDemo() {
     catalog: {
       version: 1,
       icons: {
-        'local-demo': ['brand-badge', 'chart-line', 'layer-stack', 'palette-fixed', 'settings-gear'],
+        'mdi-light': [...extractedMdiLightIcons],
+        'logos': [...extractedLogosIcons],
       },
       entries: {
         'src/app/layout.tsx': {
           classNames: {
-            'local-demo:settings-gear': ['icon-[local-demo--settings-gear]'],
+            'mdi-light:settings': ['icon-[mdi-light--settings]'],
           },
           scope: 'global',
           icons: {
-            'local-demo': ['settings-gear'],
+            'mdi-light': ['settings'],
           },
         },
         'src/app/page.tsx': {
           allowlistIcons: {
-            'local-demo': ['brand-badge'],
+            'mdi-light': ['account', 'bell'],
+            'logos': ['react', 'vue'],
           },
           classNames: {
-            'local-demo:chart-line': ['hover:icon-[local-demo--chart-line]'],
-            'local-demo:settings-gear': ['icon-[local-demo--settings-gear]'],
+            'mdi-light:chart-line': ['hover:icon-[mdi-light--chart-line]'],
+            'mdi-light:settings': ['icon-[mdi-light--settings]'],
           },
           icons: {
-            'local-demo': ['brand-badge', 'chart-line', 'settings-gear'],
+            'mdi-light': ['chart-line', 'settings'],
+            'logos': ['react', 'vue'],
           },
         },
         'src/app/settings/page.tsx': {
           classNames: {
-            'local-demo:layer-stack': ['icon-local-demo--layer-stack'],
-            'local-demo:palette-fixed': ['focus:icon-[local-demo--palette-fixed]'],
-            'local-demo:settings-gear': ['icon-[local-demo--settings-gear]'],
+            'logos:figma': ['focus:icon-[logos--figma]'],
+            'logos:typescript-icon': ['icon-[logos--typescript-icon]'],
+            'mdi-light:layers': ['icon-mdi-light--layers'],
+            'mdi-light:settings': ['icon-[mdi-light--settings]'],
           },
           icons: {
-            'local-demo': ['layer-stack', 'palette-fixed', 'settings-gear'],
+            'mdi-light': ['layers', 'settings'],
+            'logos': ['figma', 'typescript-icon'],
           },
         },
       },
@@ -173,6 +156,54 @@ export async function generateIconPreviewDemo() {
     globalPreview: resolve(outputDir, 'global/icons.html'),
     localPreview: resolve(outputDir, 'local/icons.html'),
     pagePreview: resolve(outputDir, 'page/icons.html'),
+  }
+}
+
+function writeLocalJsonFixture() {
+  const localJson: IconifyJSON = {
+    prefix: 'local-demo-json',
+    height: 24,
+    width: 24,
+    icons: {
+      'home': cloneIcon(mdiLightIconSet, 'home'),
+      'star': cloneIcon(mdiLightIconSet, 'star'),
+      'nextjs-icon': cloneIcon(logosIconSet, 'nextjs-icon'),
+      'vitejs': cloneIcon(logosIconSet, 'vitejs'),
+    },
+  }
+
+  rmSync(resolve(outputDir, 'local/icons.json'), { force: true })
+  writeFileSync(resolve(outputDir, 'local/icons.json'), `${JSON.stringify(localJson, null, 2)}\n`)
+}
+
+function cloneIcon(iconSet: IconifyJSON, name: string) {
+  const icon = iconSet.icons[name]
+
+  if (!icon) {
+    throw new Error(`Cannot find ${iconSet.prefix}:${name} in Iconify JSON.`)
+  }
+
+  return {
+    ...icon,
+    height: icon.height || iconSet.height,
+    width: icon.width || iconSet.width,
+  }
+}
+
+function pickIconSet(iconSet: IconifyJSON, names: readonly string[]): IconifyJSON {
+  return {
+    ...iconSet,
+    icons: Object.fromEntries(
+      names.map((name) => {
+        const icon = iconSet.icons[name]
+
+        if (!icon) {
+          throw new Error(`Cannot find ${iconSet.prefix}:${name} in Iconify JSON.`)
+        }
+
+        return [name, icon]
+      }),
+    ),
   }
 }
 
