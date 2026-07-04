@@ -37,6 +37,34 @@ export function IconcatAppRouterStylesheets(
   )
 }
 
+export interface IconcatAllowlistManifestScriptProps extends ReadIconcatManifestOptions {
+  globalName?: string
+}
+
+export function IconcatAllowlistManifestScript(
+  { globalName = '__ICONCAT_ALLOWLIST_MANIFEST__', ...options }: IconcatAllowlistManifestScriptProps = {},
+) {
+  if (process.env.NODE_ENV !== 'production') {
+    return null
+  }
+
+  try {
+    const manifest = readIconcatManifestSync(options)
+
+    if (!manifest.allowlist) {
+      return null
+    }
+
+    return createElement('script', {
+      dangerouslySetInnerHTML: {
+        __html: `window.${globalName}=${JSON.stringify(manifest)}`,
+      },
+    })
+  } catch {
+    return null
+  }
+}
+
 export interface IconcatAppRouterPageStylesheetsProps extends IconcatAppRouterStylesheetsProps {
   page: IconcatPageRoute
 }

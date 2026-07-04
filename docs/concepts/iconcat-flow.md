@@ -383,6 +383,12 @@ whitelist easy to find in source while keeping page bundles free from extractor
 or Node-only dependencies. Values must be static string literals so the
 extractor can include them during catalog generation.
 
+Whitelist-only icons are emitted into a deferred allowlist CSS layer. They are
+not linked by default in either global mode or page mode, and they do not become
+priority CSS even when declared from a priority entry. If a whitelisted icon is
+also used by a static Tailwind class, the static use wins and the icon remains in
+the normal default CSS layer.
+
 Use this for page-level flexible icon sets. App shell icons should normally be
 declared in the shell/layout entry. In page mode, global shell CSS is emitted as
 priority CSS automatically.

@@ -139,6 +139,11 @@ interface WrittenCSSFile {
   priority?: boolean
 }
 
+interface AllowlistManifest {
+  files?: Record<string, WrittenCSSFile[]>
+  icons?: Record<string, string[]>
+}
+
 async function writeGlobalCSSArtifact(
   result: IconcatCSSArtifactInput,
   options: IconcatCSSArtifactOptions,
@@ -150,41 +155,49 @@ async function writeGlobalCSSArtifact(
   const manifestFile = resolve(cwd, manifest)
   const outputDirectory = dirname(resolve(cwd, output))
   const catalog = normalizeIconcatCatalog(result.catalog)
-  const priorityIcons = mergeCatalogInputs(
-    ...Object.values(catalog.entries || {})
-      .filter((entry) => entry.priority)
-      .map((entry) => entry.icons),
-  )
-  const normalIcons = subtractCatalogIcons(catalog.icons, priorityIcons)
   const files: Record<string, {
     file: string
     hash: string
     href: string
     icons: number
   }> = {}
-  const writtenFiles: string[] = []
+  const writtenFiles = new Map<string, string>()
+  const writtenByHash = new Map<string, WrittenCSSFile>()
+  const priorityIcons = mergeCatalogInputs(
+    ...Object.values(catalog.entries || {})
+      .filter((entry) => entry.priority)
+      .map((entry) => getStaticEntryIcons(entry)),
+  )
+  const defaultIcons = getDefaultCatalogIcons(catalog)
+  const normalIcons = subtractCatalogIcons(defaultIcons, priorityIcons)
+  const allowlist = await writeAllowlistCSSArtifact({
+    catalog,
+    cwd,
+    entries: Object.entries(catalog.entries || {}),
+    options,
+    output,
+    publicPath,
+    writtenByHash,
+    writtenFiles,
+  })
 
   for (const layer of [
     { name: 'priority', icons: priorityIcons },
     { name: 'normal', icons: normalIcons },
   ] as const) {
-    const css = generateIconcatCSS({
-      version: 1,
-      icons: layer.icons,
-    }, options)
-    const icons = countIcons(layer.icons)
-
-    if (!css) {
-      continue
-    }
-
-    const written = await writeCSSFile({
+    const written = await writeCSSLayer({
       cwd,
-      css,
-      icons,
+      icons: layer.icons,
+      options,
       output,
       publicPath,
+      writtenByHash,
+      writtenFiles,
     })
+
+    if (!written) {
+      continue
+    }
 
     files[layer.name] = {
       file: written.file,
@@ -192,7 +205,6 @@ async function writeGlobalCSSArtifact(
       href: written.href,
       icons: written.icons,
     }
-    writtenFiles.push(resolve(cwd, formatHashedOutput(output, written.hash)))
   }
 
   await mkdir(dirname(manifestFile), { recursive: true })
@@ -202,6 +214,7 @@ async function writeGlobalCSSArtifact(
       version: 1,
       mode: 'global',
       files,
+      ...(allowlist ? { allowlist } : {}),
       icons: countCatalogIcons(catalog),
     }, null, 2)}\n`,
   )
@@ -218,7 +231,7 @@ async function writeGlobalCSSArtifact(
     await removeStaleHashedCSS(
       outputDirectory,
       basename(output),
-      ...writtenFiles,
+      ...Array.from(writtenFiles.values()),
     )
   }
 }
@@ -249,11 +262,21 @@ async function writePageCSSArtifact(
     .filter(([entryName, entry]) => entry.scope === 'global' || autoGlobalEntries.has(entryName))
   const pageEntries = Object.entries(catalog.entries || {})
     .filter(([entryName, entry]) => entry.scope !== 'global' && !autoGlobalEntries.has(entryName))
-  const globalIcons = mergeCatalogInputs(...globalEntries.map(([, entry]) => entry.icons))
+  const globalIcons = mergeCatalogInputs(...globalEntries.map(([, entry]) => getStaticEntryIcons(entry)))
   const global: WrittenCSSFile[] = []
   const pages: Record<string, WrittenCSSFile[]> = {}
   const writtenFiles = new Map<string, string>()
   const writtenByHash = new Map<string, WrittenCSSFile>()
+  const allowlist = await writeAllowlistCSSArtifact({
+    catalog,
+    cwd,
+    entries: pageEntries,
+    options,
+    output,
+    publicPath,
+    writtenByHash,
+    writtenFiles,
+  })
 
   const globalFile = await writeCSSLayer({
     cwd,
@@ -271,7 +294,7 @@ async function writePageCSSArtifact(
   }
 
   for (const [entryName, entry] of pageEntries.sort(([left], [right]) => left.localeCompare(right))) {
-    const pageIcons = subtractCatalogIcons(entry.icons, globalIcons)
+    const pageIcons = subtractCatalogIcons(getStaticEntryIcons(entry), globalIcons)
     const written = await writeCSSLayer({
       cwd,
       icons: pageIcons,
@@ -295,6 +318,7 @@ async function writePageCSSArtifact(
       mode: 'page',
       global,
       pages,
+      ...(allowlist ? { allowlist } : {}),
       ...(Object.keys(pageRoutes).length > 0 ? { pageRoutes } : {}),
       ...(Object.keys(routes).length > 0 ? { routes } : {}),
       icons: countCatalogIcons(catalog),
@@ -513,6 +537,84 @@ async function writeCSSLayer(
     ...written,
     priority: input.priority || undefined,
   }
+}
+
+async function writeAllowlistCSSArtifact(
+  input: {
+    catalog: IconcatCatalog
+    cwd: string
+    entries: Array<[string, NonNullable<IconcatCatalog['entries']>[string]]>
+    options: IconcatCSSArtifactOptions
+    output: string
+    publicPath: string
+    writtenByHash: Map<string, WrittenCSSFile>
+    writtenFiles: Map<string, string>
+  },
+): Promise<AllowlistManifest | undefined> {
+  const allowlistFiles: Record<string, WrittenCSSFile[]> = {}
+  const allowlistIconFiles: Record<string, string[]> = {}
+
+  for (const [entryName, entry] of input.entries.sort(([left], [right]) => left.localeCompare(right))) {
+    const allowlistIcons = subtractCatalogIcons(
+      entry.allowlistIcons || {},
+      getStaticCatalogIcons(input.catalog),
+    )
+    const written = await writeCSSLayer({
+      cwd: input.cwd,
+      icons: allowlistIcons,
+      options: input.options,
+      output: input.output,
+      publicPath: input.publicPath,
+      writtenByHash: input.writtenByHash,
+      writtenFiles: input.writtenFiles,
+    })
+
+    if (!written) {
+      continue
+    }
+
+    allowlistFiles[entryName] = [written]
+    for (const icon of formatCatalogIconNames(allowlistIcons)) {
+      ;(allowlistIconFiles[icon] || (allowlistIconFiles[icon] = [])).push(written.file)
+    }
+  }
+
+  if (!Object.keys(allowlistFiles).length) {
+    return undefined
+  }
+
+  return {
+    files: allowlistFiles,
+    icons: Object.fromEntries(
+      Object.entries(allowlistIconFiles)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([icon, files]) => [icon, [...new Set(files)].sort()]),
+    ),
+  }
+}
+
+function getDefaultCatalogIcons(catalog: IconcatCatalog) {
+  if (!catalog.entries) {
+    return catalog.icons
+  }
+
+  return mergeCatalogInputs(
+    ...Object.values(catalog.entries || {}).map((entry) => getStaticEntryIcons(entry)),
+  )
+}
+
+function getStaticCatalogIcons(catalog: IconcatCatalog) {
+  return getDefaultCatalogIcons(catalog)
+}
+
+function getStaticEntryIcons(entry: NonNullable<IconcatCatalog['entries']>[string]) {
+  return subtractCatalogIcons(entry.icons, entry.allowlistIcons || {})
+}
+
+function formatCatalogIconNames(icons: IconCatalogInput) {
+  return Object.entries(normalizeCatalogInput(icons))
+    .flatMap(([prefix, names]) => names.map((name) => `${prefix}:${name}`))
+    .sort()
 }
 
 async function writeCSSFile(

@@ -8,6 +8,7 @@
     "moduleResolution": "Bundler",
     "paths": {
       "@iconcat/adapter-utils/next-app-router": ["../adapter-utils/src/next-app-router.ts"],
+      "@iconcat/adapter-utils/client": ["../adapter-utils/src/client.ts"],
       "@iconcat/adapter-utils": ["../adapter-utils/src"]
     },
     "resolveJsonModule": true,

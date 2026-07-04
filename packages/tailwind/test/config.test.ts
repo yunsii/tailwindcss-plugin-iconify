@@ -1,4 +1,5 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 
 import { resolve } from 'pathe'
@@ -6,6 +7,8 @@ import { describe, expect, it } from 'vitest'
 
 import { defineIconcatTailwindIcons, fromTailwindConfig, fromTailwindConfigSync } from '../src/config'
 import { icons } from '../src/plugin'
+
+const require = createRequire(import.meta.url)
 
 describe('iconcat Tailwind shared icon config', () => {
   it('derives Tailwind, extractor, and CSS options from one icon config', () => {
@@ -297,9 +300,22 @@ describe('iconcat Tailwind shared icon config', () => {
     ])
   })
 
-  it('reports missing Tailwind v4 API dependencies when a CSS entry is requested', async () => {
+  it('reports actionable Tailwind v4 CSS entry failures', async () => {
+    const expectedError = canResolveTailwindNode()
+      ? 'missing-tailwind-v4.css'
+      : '@tailwindcss/node'
+
     await expect(fromTailwindConfig(
       { css: 'missing-tailwind-v4.css' },
-    )).rejects.toThrow('@tailwindcss/node')
+    )).rejects.toThrow(expectedError)
   })
 })
+
+function canResolveTailwindNode() {
+  try {
+    require.resolve('@tailwindcss/node')
+    return true
+  } catch {
+    return false
+  }
+}

@@ -117,3 +117,7 @@ export {
   resolveNextAppRouterAncestorEntries,
   resolveNextAppRouterPageEntries,
 } from '@iconcat/adapter-utils'
+
+export {
+  ensureIconcatIcons,
+} from '@iconcat/adapter-utils/client'

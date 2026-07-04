@@ -46,6 +46,7 @@ function createIconcatCSSPlugin(
   const sourceDir = options.sourceDir || '.iconcat'
   const assetDir = options.assetDir || 'assets'
   const exposeHrefGlobal = options.exposeHrefGlobal || '__ICONCAT_CSS_HREF__'
+  const exposeAllowlistGlobal = '__ICONCAT_ALLOWLIST_MANIFEST__'
   const cwd = options.cwd || process.cwd()
   let extraction: Promise<void> | undefined
 
@@ -75,10 +76,15 @@ function createIconcatCSSPlugin(
         injectTo: 'head',
       } as const))
 
-      if (href) {
+      if (href || manifest.allowlist) {
         tags.push({
           tag: 'script',
-          children: `window.${exposeHrefGlobal}=${JSON.stringify(href)}`,
+          children: [
+            href ? `window.${exposeHrefGlobal}=${JSON.stringify(href)}` : '',
+            manifest.allowlist
+              ? `window.${exposeAllowlistGlobal}=${JSON.stringify(manifest)}`
+              : '',
+          ].filter(Boolean).join(';'),
           injectTo: 'head',
         } as const)
       }

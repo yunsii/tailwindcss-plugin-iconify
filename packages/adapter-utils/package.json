@@ -25,6 +25,16 @@
         "types": "./dist/next-app-router.d.cts",
         "default": "./dist/next-app-router.cjs"
       }
+    },
+    "./client": {
+      "import": {
+        "types": "./dist/client.d.mts",
+        "default": "./dist/client.mjs"
+      },
+      "require": {
+        "types": "./dist/client.d.cts",
+        "default": "./dist/client.cjs"
+      }
     }
   },
   "main": "./dist/index.mjs",

@@ -14,8 +14,14 @@ export interface IconcatCSSManifest {
   entries?: Record<string, IconcatCSSManifestEntry>
   global?: IconcatCSSManifestFile[]
   pages?: Record<string, IconcatCSSManifestFile[]>
+  allowlist?: IconcatCSSAllowlistManifest
   pageRoutes?: Record<string, string>
   routes?: Record<string, string[]>
+}
+
+export interface IconcatCSSAllowlistManifest {
+  files?: Record<string, IconcatCSSManifestFile[]>
+  icons?: Record<string, string[]>
 }
 
 export interface IconcatCSSManifestFile {
@@ -287,16 +293,74 @@ export function getIconcatManifestFiles(manifest: IconcatCSSManifest) {
         ...Object.entries(manifest.pages || {})
           .sort(([left], [right]) => left.localeCompare(right))
           .flatMap(([, files]) => files),
+        ...getIconcatAllowlistManifestFiles(manifest),
       ].map((file) => file.file)),
     ]
   }
 
   if (manifest.files) {
-    return getOrderedManifestFiles(manifest)
-      .map((file) => file.file)
+    return [
+      ...new Set([
+        ...getOrderedManifestFiles(manifest),
+        ...getIconcatAllowlistManifestFiles(manifest),
+      ].map((file) => file.file)),
+    ]
+  }
+
+  if (manifest.allowlist) {
+    return [
+      ...new Set(getIconcatAllowlistManifestFiles(manifest).map((file) => file.file)),
+    ]
   }
 
   return manifest.file ? [manifest.file] : []
+}
+
+export function getIconcatAllowlistManifestFiles(
+  manifest: IconcatCSSManifest,
+) {
+  return Object.entries(manifest.allowlist?.files || {})
+    .sort(([left], [right]) => left.localeCompare(right))
+    .flatMap(([, files]) => orderManifestFiles(files))
+}
+
+export function getIconcatAllowlistCSSHrefsForIcons(
+  manifest: IconcatCSSManifest,
+  icons: readonly string[],
+) {
+  const filesByName = new Map(
+    getIconcatAllowlistManifestFiles(manifest).map((file) => [file.file, file]),
+  )
+  const hrefs = new Set<string>()
+  const missing: string[] = []
+
+  for (const icon of icons) {
+    const files = manifest.allowlist?.icons?.[icon]
+
+    if (!files?.length) {
+      missing.push(icon)
+      continue
+    }
+
+    files.forEach((file) => {
+      const href = filesByName.get(file)?.href
+      if (href) {
+        hrefs.add(href)
+      }
+    })
+  }
+
+  return {
+    hrefs: [...hrefs],
+    missing,
+  }
+}
+
+export function getIconcatAllowlistCSSHrefsFromManifest(
+  manifest: IconcatCSSManifest,
+) {
+  return getIconcatAllowlistManifestFiles(manifest)
+    .map((file) => file.href)
 }
 
 function getOrderedManifestFiles(manifest: IconcatCSSManifest) {

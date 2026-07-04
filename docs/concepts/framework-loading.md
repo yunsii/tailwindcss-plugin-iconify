@@ -173,6 +173,9 @@ All adapters follow these rules:
 - Global CSS is loaded by the shell or HTML document.
 - Page CSS is loaded only when the framework can resolve the current page at
   SSR, SSG, or build-time HTML generation.
+- `defineIconcatIcons()` whitelist-only icons are emitted as deferred allowlist
+  CSS. They are installed as assets but are not linked until runtime code asks
+  for them.
 - Priority files are ordered before non-priority files.
 - Href-only APIs are convenience views; file-based APIs preserve metadata such
   as `priority`.

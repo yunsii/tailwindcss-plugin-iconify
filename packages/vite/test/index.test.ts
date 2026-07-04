@@ -2,6 +2,8 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 
 import {
+  getIconcatAllowlistCSSHrefsForIcons,
+  getIconcatAllowlistCSSHrefsFromManifest,
   getIconcatCSSHrefsFromManifest,
   getIconcatManifestFiles,
   getIconcatNextAppRouterPageCSSHrefsFromManifest,
@@ -99,6 +101,19 @@ describe('iconcat vite plugin', () => {
           },
         ],
       },
+      allowlist: {
+        files: {
+          'src/routes/dashboard.tsx': [
+            {
+              file: 'iconcat.dashboard-allowlist.css',
+              href: '/assets/iconcat.dashboard-allowlist.css',
+            },
+          ],
+        },
+        icons: {
+          'logos:react': ['iconcat.dashboard-allowlist.css'],
+        },
+      },
       pageRoutes: {
         '/dashboard': 'src/routes/dashboard.tsx',
       },
@@ -107,6 +122,13 @@ describe('iconcat vite plugin', () => {
     expect(getIconcatCSSHrefsFromManifest(manifest)).toEqual([
       '/assets/iconcat.global.css',
     ])
+    expect(getIconcatAllowlistCSSHrefsFromManifest(manifest)).toEqual([
+      '/assets/iconcat.dashboard-allowlist.css',
+    ])
+    expect(getIconcatAllowlistCSSHrefsForIcons(manifest, ['logos:react', 'logos:missing'])).toEqual({
+      hrefs: ['/assets/iconcat.dashboard-allowlist.css'],
+      missing: ['logos:missing'],
+    })
     // @ts-expect-error Page CSS helpers only accept route paths.
     expect(() => getIconcatPageCSSFilesFromManifest(manifest, 'src/routes/dashboard.tsx'))
       .toThrow('only accept route paths')
