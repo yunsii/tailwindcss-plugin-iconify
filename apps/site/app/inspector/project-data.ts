@@ -1,0 +1,647 @@
+import type {
+  BrowserDirectoryHandle,
+  CssArtifact,
+  IconcatManifest,
+  IconCssRule,
+  IconifyJson,
+  IconSurface,
+  InspectorDiagnostic,
+  InspectorIcon,
+  ManifestFile,
+  PageUsage,
+  ProjectFile,
+  ProjectInspection,
+} from './types'
+
+const SKIPPED_DIRECTORIES = new Set([
+  '.git',
+  '.next',
+  '.turbo',
+  'coverage',
+  'dist',
+  'node_modules',
+])
+
+const MAX_READ_FILES = 900
+const MAX_FILE_SIZE = 1_500_000
+
+export async function readDirectoryFiles(root: BrowserDirectoryHandle): Promise<ProjectFile[]> {
+  const files: ProjectFile[] = []
+  await walkDirectory(root, '', files)
+  return files
+}
+
+async function walkDirectory(
+  directory: BrowserDirectoryHandle,
+  basePath: string,
+  files: ProjectFile[],
+) {
+  if (files.length >= MAX_READ_FILES) {
+    return
+  }
+
+  for await (const [name, handle] of directory.entries()) {
+    const path = basePath ? `${basePath}/${name}` : name
+
+    if (handle.kind === 'directory') {
+      if (!SKIPPED_DIRECTORIES.has(name)) {
+        await walkDirectory(handle, path, files)
+      }
+      continue
+    }
+
+    if (!shouldReadProjectFile(path)) {
+      continue
+    }
+
+    const file = await handle.getFile()
+    if (file.size > MAX_FILE_SIZE) {
+      continue
+    }
+
+    files.push({
+      path,
+      text: await file.text(),
+    })
+
+    if (files.length >= MAX_READ_FILES) {
+      return
+    }
+  }
+}
+
+function shouldReadProjectFile(path: string) {
+  const normalized = normalizePath(path)
+  return normalized === 'package.json'
+    || normalized.startsWith('.iconcat/')
+    || normalized.endsWith('/icons.json')
+    || normalized.endsWith('iconcat.config.ts')
+    || normalized.endsWith('iconcat.config.js')
+    || normalized.endsWith('tailwind.config.ts')
+    || normalized.endsWith('tailwind.config.js')
+}
+
+export function inspectProjectFiles(name: string, files: ProjectFile[]): ProjectInspection {
+  const fileMap = new Map(files.map((file) => [normalizePath(file.path), file.text]))
+  const manifestEntry = findFirstFile(fileMap, (path) => path.endsWith('.iconcat/manifest.json'))
+  const manifest = manifestEntry ? parseJson<IconcatManifest>(manifestEntry.text) : undefined
+  const diagnostics: InspectorDiagnostic[] = []
+  const generateCommand = detectGenerateCommand(fileMap)
+
+  if (!manifest) {
+    diagnostics.push({
+      severity: 'warning',
+      message: 'No .iconcat/manifest.json found. Generate Iconcat artifacts locally before using project preview.',
+    })
+  }
+
+  if (!findFirstFile(fileMap, (path) => path.endsWith('.iconcat/icons.html'))) {
+    diagnostics.push({
+      severity: manifest ? 'warning' : 'info',
+      message: 'No .iconcat/icons.html preview found. Enable artifact preview or regenerate .iconcat output.',
+    })
+  }
+
+  if (!manifest && findFirstFile(fileMap, (path) => /(?:^|\/)(?:iconcat|tailwind)\.config\.[jt]s$/.test(path))) {
+    diagnostics.push({
+      severity: 'info',
+      message: 'Config files were found, but the browser inspector does not execute JS or TS config. It only reads generated artifacts.',
+    })
+  }
+
+  const artifacts = manifest && manifestEntry
+    ? readManifestArtifacts(manifest, dirname(manifestEntry.path), fileMap)
+    : []
+  const pages = manifest
+    ? readManifestPages(manifest, artifacts)
+    : []
+  const previewSurfaces = [...fileMap.entries()]
+    .filter(([path]) => path.endsWith('icons.html'))
+    .map(([path, text]) => parsePreviewHtml(path, text, manifest?.mode))
+    .filter((surface): surface is IconSurface => Boolean(surface))
+  const jsonSurfaces = [...fileMap.entries()]
+    .filter(([path]) => path.endsWith('icons.json'))
+    .map(([path, text]) => parseIconifyJson(path, text))
+    .filter((surface): surface is IconSurface => Boolean(surface))
+  const surfaces = [...previewSurfaces, ...jsonSurfaces]
+  if (manifest) {
+    applyAllowlistMetadata(surfaces, manifest)
+  }
+  const iconCount = surfaces.reduce((sum, surface) => sum + surface.icons.length, 0)
+
+  if (!surfaces.length) {
+    diagnostics.push({
+      severity: 'error',
+      message: 'No previewable icons were found. Expected .iconcat/icons.html or Iconify icons.json files.',
+    })
+  }
+
+  return {
+    artifacts,
+    diagnostics,
+    filesRead: files.length,
+    generateCommand,
+    iconCount,
+    mode: manifest?.mode || 'unknown',
+    name,
+    pages,
+    surfaces,
+  }
+}
+
+function parsePreviewHtml(
+  path: string,
+  html: string,
+  mode: ProjectInspection['mode'] = 'unknown',
+): IconSurface | undefined {
+  if (typeof DOMParser === 'undefined') {
+    return parsePreviewHtmlFallback(path, html, mode)
+  }
+
+  const document = new DOMParser().parseFromString(html, 'text/html')
+  const iconSets = [...document.querySelectorAll<HTMLElement>('.icon-set')]
+  const icons: InspectorIcon[] = []
+
+  for (const iconSet of iconSets) {
+    const prefix = iconSet.dataset.prefix || iconSet.querySelector('h2')?.textContent?.trim()
+    if (!prefix) {
+      continue
+    }
+
+    for (const group of iconSet.querySelectorAll<HTMLElement>('.icon-group')) {
+      const label = group.querySelector('.group-heading')?.textContent?.toLowerCase() || ''
+      const colorMode = label.includes('fixed') ? 'fixed' : 'recolorable'
+
+      for (const card of group.querySelectorAll<HTMLElement>('.icon-card')) {
+        const name = card.dataset.name || ''
+        const svg = card.querySelector('.icon-preview svg')?.outerHTML
+        const copies = [...card.querySelectorAll<HTMLElement>('[data-copy]')]
+          .map((button) => button.dataset.copy)
+          .filter(isString)
+        const usedClasses = [...card.querySelectorAll('.used-row span')]
+          .map((node) => node.textContent?.trim())
+          .filter(isString)
+        const entries = (card.querySelector('.icon-meta')?.getAttribute('title') || '')
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+        const pages = (card.dataset.pages || '')
+          .split(/\s+/)
+          .map((page) => page.trim())
+          .filter(Boolean)
+
+        if (!name) {
+          continue
+        }
+
+        icons.push(createInspectorIcon({
+          allowlisted: Boolean(card.querySelector('.badge')),
+          colorMode,
+          copies: copies.length ? copies : [`icon-[${prefix}--${name}]`, `icon-${prefix}--${name}`],
+          entries,
+          id: `${path}:${prefix}:${name}`,
+          name,
+          pages,
+          prefix,
+          searchText: card.dataset.search || `${prefix}:${name}`,
+          source: path,
+          svg,
+          usedClasses,
+        }))
+      }
+    }
+  }
+
+  if (!icons.length) {
+    return undefined
+  }
+
+  return {
+    id: path,
+    icons,
+    kind: path.includes('figma') ? 'figma' : 'extracted',
+    path,
+    title: mode === 'unknown' ? 'Icon preview' : `${mode} extracted preview`,
+  }
+}
+
+function parsePreviewHtmlFallback(
+  path: string,
+  html: string,
+  mode: ProjectInspection['mode'],
+): IconSurface | undefined {
+  const icons: InspectorIcon[] = []
+
+  for (const iconSetHtml of matchElementsByClass(html, 'section', 'icon-set')) {
+    const prefix = readAttribute(iconSetHtml.openTag, 'data-prefix')
+      || readTextContent(iconSetHtml.content, 'h2')
+    if (!prefix) {
+      continue
+    }
+
+    for (const groupHtml of matchElementsByClass(iconSetHtml.content, 'section', 'icon-group')) {
+      const label = readTextContent(groupHtml.content, 'h3')?.toLowerCase() || ''
+      const colorMode = label.includes('fixed') ? 'fixed' : 'recolorable'
+
+      for (const cardHtml of matchElementsByClass(groupHtml.content, 'article', 'icon-card')) {
+        const name = readAttribute(cardHtml.openTag, 'data-name') || ''
+        const svg = matchFirstElement(cardHtml.content, 'svg')?.full
+        const copies = matchElementsByAttribute(cardHtml.content, 'button', 'data-copy')
+          .map((button) => readAttribute(button.openTag, 'data-copy'))
+          .filter(isString)
+        const usedClasses = matchElements(cardHtml.content, 'span')
+          .map((span) => stripHtml(span.content).trim())
+          .filter(isString)
+        const entries = (matchElementsByClass(cardHtml.content, 'div', 'icon-meta')[0]
+          ? readAttribute(matchElementsByClass(cardHtml.content, 'div', 'icon-meta')[0]!.openTag, 'title')
+          : '')
+          ?.split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean) || []
+        const pages = (readAttribute(cardHtml.openTag, 'data-pages') || '')
+          .split(/\s+/)
+          .map((page) => page.trim())
+          .filter(Boolean)
+
+        if (!name) {
+          continue
+        }
+
+        icons.push(createInspectorIcon({
+          allowlisted: /class=["'][^"']*\bbadge\b/.test(cardHtml.content),
+          colorMode,
+          copies: copies.length ? copies : [`icon-[${prefix}--${name}]`, `icon-${prefix}--${name}`],
+          entries,
+          id: `${path}:${prefix}:${name}`,
+          name,
+          pages,
+          prefix,
+          searchText: readAttribute(cardHtml.openTag, 'data-search') || `${prefix}:${name}`,
+          source: path,
+          svg,
+          usedClasses,
+        }))
+      }
+    }
+  }
+
+  if (!icons.length) {
+    return undefined
+  }
+
+  return {
+    id: path,
+    icons,
+    kind: path.includes('figma') ? 'figma' : 'extracted',
+    path,
+    title: mode === 'unknown' ? 'Icon preview' : `${mode} extracted preview`,
+  }
+}
+
+export function parseIconifyJson(path: string, text: string): IconSurface | undefined {
+  const iconSet = parseJson<IconifyJson>(text)
+  if (!iconSet?.prefix || !iconSet.icons) {
+    return undefined
+  }
+
+  const prefix = iconSet.prefix
+  const icons = Object.entries(iconSet.icons).map(([name, icon]) => {
+    const body = icon.body || ''
+    const svg = createIconifySvg(iconSet, name)
+    return createInspectorIcon({
+      allowlisted: false,
+      colorMode: hasHardCodedColor(body) ? 'fixed' : 'recolorable',
+      copies: [`icon-[${prefix}--${name}]`, `icon-${prefix}--${name}`],
+      entries: [],
+      id: `${path}:${prefix}:${name}`,
+      name,
+      pages: [],
+      prefix,
+      searchText: `${name} ${prefix}:${name} icon-[${prefix}--${name}]`,
+      source: path,
+      svg,
+      usedClasses: [],
+    })
+  })
+
+  return {
+    id: path,
+    icons,
+    kind: path.includes('figma') ? 'figma' : 'local',
+    path,
+    title: prefix,
+  }
+}
+
+function readManifestArtifacts(
+  manifest: IconcatManifest,
+  manifestDirectory: string,
+  fileMap: Map<string, string>,
+): CssArtifact[] {
+  const artifacts: CssArtifact[] = []
+
+  if (manifest.file) {
+    artifacts.push(readCssArtifact('catalog', manifest.file, manifest, manifestDirectory, fileMap))
+  }
+
+  for (const [label, file] of Object.entries(manifest.files || {})) {
+    if (file.file) {
+      artifacts.push(readCssArtifact(label, file.file, file, manifestDirectory, fileMap))
+    }
+  }
+
+  for (const file of manifest.global || []) {
+    if (file.file) {
+      artifacts.push(readCssArtifact(file.priority ? 'global priority' : 'global', file.file, file, manifestDirectory, fileMap))
+    }
+  }
+
+  for (const [entry, files] of Object.entries(manifest.pages || {})) {
+    const route = routeForEntry(manifest, entry)
+    for (const file of files) {
+      if (file.file) {
+        artifacts.push({
+          ...readCssArtifact(route, file.file, file, manifestDirectory, fileMap),
+          pages: [route],
+        })
+      }
+    }
+  }
+
+  for (const [entry, files] of Object.entries(manifest.allowlist?.files || {})) {
+    const route = routeForEntry(manifest, entry)
+    for (const file of files) {
+      if (file.file) {
+        artifacts.push({
+          ...readCssArtifact(`allowlist ${route}`, file.file, file, manifestDirectory, fileMap),
+          deferred: true,
+          pages: [route],
+        })
+      }
+    }
+  }
+
+  return artifacts
+}
+
+function applyAllowlistMetadata(surfaces: IconSurface[], manifest: IconcatManifest) {
+  const allowlistedIcons = new Set(Object.keys(manifest.allowlist?.icons || {}))
+
+  if (!allowlistedIcons.size) {
+    return
+  }
+
+  for (const surface of surfaces) {
+    for (const icon of surface.icons) {
+      if (allowlistedIcons.has(`${icon.prefix}:${icon.name}`)) {
+        icon.allowlisted = true
+        icon.deferred = true
+      }
+    }
+  }
+}
+
+function readManifestPages(
+  manifest: IconcatManifest,
+  artifacts: CssArtifact[],
+): PageUsage[] {
+  return Object.entries(manifest.pageRoutes || {})
+    .map(([route, entry]) => ({
+      entry,
+      files: artifacts.filter((artifact) =>
+        artifact.label.startsWith('global') || artifact.pages?.includes(route)),
+      route,
+    }))
+}
+
+function readCssArtifact(
+  label: string,
+  fileName: string,
+  metadata: ManifestFile,
+  manifestDirectory: string,
+  fileMap: Map<string, string>,
+): CssArtifact {
+  const file = normalizePath(`${manifestDirectory}/${fileName}`)
+  return {
+    file,
+    hash: metadata.hash,
+    href: metadata.href,
+    icons: metadata.icons,
+    label,
+    priority: metadata.priority,
+    text: fileMap.get(file),
+  }
+}
+
+export function findArtifactForPage(route: string, inspection: ProjectInspection): CssArtifact | undefined {
+  if (route !== 'all') {
+    const page = inspection.pages.find((candidate) => candidate.route === route)
+    return page?.files.find((artifact) => artifact.pages?.includes(route))
+      || page?.files.find((artifact) => artifact.priority)
+      || page?.files[0]
+  }
+
+  return inspection.artifacts.find((artifact) => artifact.priority)
+    || inspection.artifacts.find((artifact) => artifact.label === 'global')
+    || inspection.artifacts[0]
+}
+
+export function findIconCssRules(icon: InspectorIcon, artifacts: CssArtifact[]): IconCssRule[] {
+  const classNames = [...icon.copies, ...icon.usedClasses]
+  const selectorFragments = classNames.flatMap((className) => [
+    `.${className}`,
+    `.${escapeCssClassName(className)}`,
+  ])
+  const rules: IconCssRule[] = []
+
+  for (const artifact of artifacts) {
+    if (!artifact.text) {
+      continue
+    }
+
+    for (const rule of extractCssRules(artifact.text)) {
+      if (selectorFragments.some((fragment) => rule.selector.includes(fragment))) {
+        rules.push({
+          artifact,
+          css: `${rule.selector}{${rule.body}}`,
+        })
+      }
+    }
+  }
+
+  return rules
+}
+
+function extractCssRules(css: string) {
+  const rules: Array<{ body: string, selector: string }> = []
+  const rulePattern = /([^{}]+)\{([^{}]*)\}/g
+
+  for (const match of css.matchAll(rulePattern)) {
+    const selector = match[1]?.trim()
+    const body = match[2]?.trim()
+    if (selector && body) {
+      rules.push({ body, selector })
+    }
+  }
+
+  return rules
+}
+
+function escapeCssClassName(className: string) {
+  return className.replace(/[^\w-]/g, (character) => `\\${character}`)
+}
+
+function routeForEntry(manifest: IconcatManifest, entry: string) {
+  return Object.entries(manifest.pageRoutes || {})
+    .find(([, pageEntry]) => pageEntry === entry)?.[0] || entry
+}
+
+function detectGenerateCommand(fileMap: Map<string, string>) {
+  const packageJson = parseJson<{ scripts?: Record<string, string> }>(fileMap.get('package.json') || '')
+  const scripts = packageJson?.scripts || {}
+  const scriptName = Object.keys(scripts)
+    .find((name) => name === 'extract' || name.includes('iconcat'))
+
+  return scriptName ? `pnpm run ${scriptName}` : 'pnpm iconcat extract'
+}
+
+export function parseJson<T>(text: string): T | undefined {
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    return undefined
+  }
+}
+
+function findFirstFile(
+  fileMap: Map<string, string>,
+  predicate: (path: string) => boolean,
+) {
+  for (const [path, text] of fileMap) {
+    if (predicate(path)) {
+      return { path, text }
+    }
+  }
+  return undefined
+}
+
+function dirname(path: string) {
+  const index = path.lastIndexOf('/')
+  return index === -1 ? '' : path.slice(0, index)
+}
+
+export function normalizePath(path: string) {
+  return path.replaceAll('\\', '/').replace(/^\/+/, '')
+}
+
+function hasHardCodedColor(body: string) {
+  return /(?:fill|stroke|stop-color)="(?!none|currentColor)[^"]+"/i.test(body)
+    || /url\(#/i.test(body)
+}
+
+function isString(value: string | undefined): value is string {
+  return Boolean(value)
+}
+
+function matchElementsByClass(html: string, tag: string, className: string) {
+  return matchElements(html, tag)
+    .filter((element) =>
+      new RegExp(`\\b${escapeRegExp(className)}\\b`).test(readAttribute(element.openTag, 'class') || ''))
+}
+
+function matchElementsByAttribute(html: string, tag: string, attribute: string) {
+  return matchElements(html, tag)
+    .filter((element) => readAttribute(element.openTag, attribute) !== undefined)
+}
+
+function matchElements(html: string, tag: string) {
+  const elements: Array<{ content: string, full: string, openTag: string }> = []
+  const tagPattern = new RegExp(`<\\/?${tag}\\b[^>]*>`, 'gi')
+  let match = tagPattern.exec(html)
+
+  while (match) {
+    const openTag = match[0]
+    if (openTag.startsWith('</')) {
+      match = tagPattern.exec(html)
+      continue
+    }
+
+    const startIndex = match.index
+    let depth = 1
+    let closeMatch = tagPattern.exec(html)
+
+    while (closeMatch) {
+      const tagText = closeMatch[0]
+      depth += tagText.startsWith('</') ? -1 : 1
+      if (depth === 0) {
+        const full = html.slice(startIndex, tagPattern.lastIndex)
+        elements.push({
+          content: html.slice(startIndex + openTag.length, closeMatch.index),
+          full,
+          openTag,
+        })
+        break
+      }
+      closeMatch = tagPattern.exec(html)
+    }
+    match = tagPattern.exec(html)
+  }
+
+  return elements
+}
+
+function matchFirstElement(html: string, tag: string) {
+  return matchElements(html, tag)[0]
+}
+
+function readAttribute(tag: string, name: string) {
+  const escapedName = escapeRegExp(name)
+  const match = tag.match(new RegExp(`\\s${escapedName}=(["'])([\\s\\S]*?)\\1`, 'i'))
+  return match?.[2]
+}
+
+function readTextContent(html: string, tag: string) {
+  const element = matchFirstElement(html, tag)
+  return element ? stripHtml(element.content).trim() : undefined
+}
+
+function stripHtml(html: string) {
+  return html.replace(/<[^>]*>/g, '')
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function toSvgDataUri(svg: string) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+export function createIconifySvg(iconSet: IconifyJson, name: string) {
+  const icon = iconSet.icons?.[name]
+  if (!icon?.body) {
+    return undefined
+  }
+
+  const width = icon.width || iconSet.width || 24
+  const height = icon.height || iconSet.height || 24
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${icon.body}</svg>`
+}
+
+export function createInspectorIcon(icon: Omit<InspectorIcon, 'deferred' | 'searchIndex' | 'svgDataUri'>): InspectorIcon {
+  return {
+    deferred: false,
+    ...icon,
+    searchIndex: [
+      icon.name,
+      icon.prefix,
+      icon.searchText,
+      icon.source,
+      ...icon.copies,
+      ...icon.usedClasses,
+      ...icon.entries,
+      ...icon.pages,
+    ].join(' ').toLowerCase(),
+    svgDataUri: icon.svg ? toSvgDataUri(icon.svg) : undefined,
+  }
+}

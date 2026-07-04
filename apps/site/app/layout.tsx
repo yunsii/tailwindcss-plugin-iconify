@@ -1,42 +1,25 @@
-import { generateIconcatCSS } from '@iconcat/tailwind/catalog-css'
 import { RootProvider } from 'fumadocs-ui/provider/next'
+import { Inter, Noto_Sans_SC, Roboto_Mono } from 'next/font/google'
 
-import 'fumadocs-ui/style.css'
-import 'fumadocs-ui/css/emerald.css'
+import './iconcat-icons.css'
 import './styles.css'
 
-const iconcatIconCSS = generateIconcatCSS({
-  'line-md': [
-    'cloud',
-    'download',
-    'github',
-    'home',
-    'search',
-    'speedometer',
-  ],
-  'mdi': [
-    'cloud',
-    'database',
-    'fit-to-screen',
-    'github',
-    'layers',
-    'rocket',
-    'sitemap',
-  ],
-  'mdi-light': [
-    'fullscreen',
-    'fullscreen-exit',
-    'minus',
-    'plus',
-  ],
-  'svg-spinners': [
-    '3-dots-bounce',
-    'bars-scale',
-    'blocks-wave',
-    'clock',
-    'pulse-rings-3',
-    'wifi',
-  ],
+const inter = Inter({
+  display: 'swap',
+  subsets: ['latin'],
+  variable: '--iconcat-font-sans',
+})
+
+const notoSansSC = Noto_Sans_SC({
+  display: 'swap',
+  preload: false,
+  variable: '--iconcat-font-cjk',
+})
+
+const robotoMono = Roboto_Mono({
+  display: 'swap',
+  subsets: ['latin'],
+  variable: '--iconcat-font-mono',
 })
 
 export const metadata = {
@@ -46,13 +29,12 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang='en' suppressHydrationWarning>
-      <head>
-        <style
-          data-iconcat-icons=''
-          dangerouslySetInnerHTML={{ __html: iconcatIconCSS }}
-        />
-      </head>
+    <html
+      className={`${inter.variable} ${notoSansSC.variable} ${robotoMono.variable}`}
+      lang='en'
+      suppressHydrationWarning
+    >
+      <head />
       <body>
         <RootProvider search={{ options: { api: '/api/search' } }}>{children}</RootProvider>
       </body>
