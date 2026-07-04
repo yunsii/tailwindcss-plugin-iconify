@@ -17,6 +17,7 @@ const iconcatIconCSS = generateIconcatCSS({
   'mdi': [
     'cloud',
     'database',
+    'fit-to-screen',
     'github',
     'layers',
     'rocket',

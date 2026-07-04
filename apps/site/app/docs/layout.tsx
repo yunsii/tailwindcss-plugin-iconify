@@ -1,20 +1,30 @@
 import { DocsLayout } from 'fumadocs-ui/layouts/docs'
+import { HomeLayout } from 'fumadocs-ui/layouts/home'
 
 import type { ReactNode } from 'react'
 
 import { source } from '../../source'
+import { SiteBrand } from '../site-nav'
+import { siteGithubUrl, siteLinks } from '../site-nav-config'
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <DocsLayout
-      tree={source.pageTree}
+    <HomeLayout
+      className='docs-shell'
+      links={siteLinks}
       nav={{
-        title: 'Iconcat',
-        url: '/',
+        title: <SiteBrand />,
       }}
-      githubUrl='https://github.com/yunsii/tailwindcss-plugin-iconify'
+      githubUrl={siteGithubUrl}
     >
-      {children}
-    </DocsLayout>
+      <DocsLayout
+        tree={source.pageTree}
+        nav={{
+          enabled: false,
+        }}
+      >
+        {children}
+      </DocsLayout>
+    </HomeLayout>
   )
 }

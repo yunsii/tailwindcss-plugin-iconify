@@ -13,15 +13,45 @@ interface Point {
   y: number
 }
 
+interface MermaidViewState {
+  isReady: boolean
+  pan: Point
+  zoom: number
+}
+
+interface MermaidSvgSize {
+  height: number
+  width: number
+}
+
 type MermaidMode = 'dark' | 'light'
+type MermaidViewKind = 'inline' | 'preview'
 
 let renderQueue = Promise.resolve()
 
-const MIN_ZOOM = 0.5
+const MIN_ZOOM = 0.25
 const MAX_ZOOM = 2.5
 
 function clampZoom(value: number) {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100))
+}
+
+function createInitialViewState(): MermaidViewState {
+  return {
+    isReady: false,
+    pan: { x: 0, y: 0 },
+    zoom: 1,
+  }
+}
+
+function getSvgSize(svgElement: SVGSVGElement): MermaidSvgSize {
+  const svgBox = svgElement.viewBox.baseVal
+  const svgRect = svgElement.getBoundingClientRect()
+
+  return {
+    height: svgBox.height || svgRect.height,
+    width: svgBox.width || svgRect.width,
+  }
 }
 
 function getMermaidMode(): MermaidMode {
@@ -100,11 +130,18 @@ function enqueueRender(id: string, chart: string, mode: MermaidMode) {
 
 export function MermaidDiagram({ chart }: MermaidDiagramProps) {
   const id = useId().replaceAll(':', '')
+  const inlineViewportRef = useRef<HTMLDivElement>(null)
+  const inlineCanvasRef = useRef<HTMLDivElement>(null)
+  const previewViewportRef = useRef<HTMLDivElement>(null)
+  const previewCanvasRef = useRef<HTMLDivElement>(null)
   const lastPointRef = useRef<Point | undefined>(undefined)
+  const inlineUserAdjustedRef = useRef(false)
+  const previewUserAdjustedRef = useRef(false)
+  const activeViewRef = useRef<MermaidViewKind>('inline')
   const [svg, setSvg] = useState<string>()
   const [error, setError] = useState<string>()
-  const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState<Point>({ x: 0, y: 0 })
+  const [inlineView, setInlineView] = useState<MermaidViewState>(() => createInitialViewState())
+  const [previewView, setPreviewView] = useState<MermaidViewState>(() => createInitialViewState())
   const [isDragging, setIsDragging] = useState(false)
   const [isExpanded, setIsExpanded] = useState(false)
   const [mode, setMode] = useState<MermaidMode>(() => getMermaidMode())
@@ -129,6 +166,10 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
   useEffect(() => {
     let cancelled = false
     setSvg(undefined)
+    inlineUserAdjustedRef.current = false
+    previewUserAdjustedRef.current = false
+    setInlineView(createInitialViewState())
+    setPreviewView(createInitialViewState())
 
     void enqueueRender(`mermaid-${id}-${mode}`, chart, mode).then(
       ({ svg }) => {
@@ -169,21 +210,172 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
     }
   }, [isExpanded])
 
-  const resetView = useCallback(() => {
-    setZoom(1)
-    setPan({ x: 0, y: 0 })
+  const fitView = useCallback((kind: MermaidViewKind) => {
+    const viewport = kind === 'inline' ? inlineViewportRef.current : previewViewportRef.current
+    const svgElement = (kind === 'inline' ? inlineCanvasRef.current : previewCanvasRef.current)
+      ?.querySelector('svg')
+
+    if (!viewport || !svgElement) {
+      return
+    }
+
+    const viewportRect = viewport.getBoundingClientRect()
+    const { height: svgHeight, width: svgWidth } = getSvgSize(svgElement)
+
+    if (!viewportRect.width || !viewportRect.height || !svgWidth || !svgHeight) {
+      return
+    }
+
+    const nextZoom = clampZoom(Math.min(
+      1,
+      (viewportRect.width - 32) / svgWidth,
+      (viewportRect.height - 32) / svgHeight,
+    ))
+    const nextPan = {
+      x: Math.round((viewportRect.width - svgWidth * nextZoom) / 2),
+      y: Math.round((viewportRect.height - svgHeight * nextZoom) / 2),
+    }
+
+    const nextView = {
+      isReady: true,
+      pan: nextPan,
+      zoom: nextZoom,
+    }
+
+    if (kind === 'inline') {
+      setInlineView(nextView)
+    } else {
+      setPreviewView(nextView)
+    }
   }, [])
 
-  const zoomBy = useCallback((delta: number) => {
-    setZoom((current) => clampZoom(current + delta))
+  const scheduleFitView = useCallback((kind: MermaidViewKind) => {
+    let innerFrame = 0
+    const outerFrame = window.requestAnimationFrame(() => {
+      innerFrame = window.requestAnimationFrame(() => fitView(kind))
+    })
+
+    return () => {
+      window.cancelAnimationFrame(outerFrame)
+      window.cancelAnimationFrame(innerFrame)
+    }
+  }, [fitView])
+
+  useEffect(() => {
+    if (!svg) {
+      return undefined
+    }
+
+    const cancelFit = scheduleFitView('inline')
+    const observer = new ResizeObserver(() => {
+      if (!inlineUserAdjustedRef.current) {
+        fitView('inline')
+      }
+    })
+
+    if (inlineViewportRef.current) {
+      observer.observe(inlineViewportRef.current)
+    }
+
+    return () => {
+      cancelFit()
+      observer.disconnect()
+    }
+  }, [fitView, scheduleFitView, svg])
+
+  useEffect(() => {
+    if (!svg || !isExpanded) {
+      return undefined
+    }
+
+    previewUserAdjustedRef.current = false
+    setPreviewView(createInitialViewState())
+
+    const cancelFit = scheduleFitView('preview')
+    const observer = new ResizeObserver(() => {
+      if (!previewUserAdjustedRef.current) {
+        fitView('preview')
+      }
+    })
+
+    if (previewViewportRef.current) {
+      observer.observe(previewViewportRef.current)
+    }
+
+    return () => {
+      cancelFit()
+      observer.disconnect()
+    }
+  }, [fitView, isExpanded, scheduleFitView, svg])
+
+  const resetView = useCallback((kind: MermaidViewKind) => {
+    if (kind === 'inline') {
+      inlineUserAdjustedRef.current = false
+      setInlineView(createInitialViewState())
+    } else {
+      previewUserAdjustedRef.current = false
+      setPreviewView(createInitialViewState())
+    }
+
+    scheduleFitView(kind)
+  }, [scheduleFitView])
+
+  const zoomBy = useCallback((kind: MermaidViewKind, delta: number) => {
+    const canvas = kind === 'inline' ? inlineCanvasRef.current : previewCanvasRef.current
+    const svgElement = canvas?.querySelector('svg')
+
+    if (!svgElement) {
+      return
+    }
+
+    const { height: svgHeight, width: svgWidth } = getSvgSize(svgElement)
+
+    if (!svgWidth || !svgHeight) {
+      return
+    }
+
+    const updateView = (current: MermaidViewState) => {
+      const nextZoom = clampZoom(current.zoom + delta)
+      const contentCenter = {
+        x: svgWidth / 2,
+        y: svgHeight / 2,
+      }
+      const viewportCenter = {
+        x: current.pan.x + contentCenter.x * current.zoom,
+        y: current.pan.y + contentCenter.y * current.zoom,
+      }
+
+      return {
+        ...current,
+        pan: {
+          x: Math.round(viewportCenter.x - contentCenter.x * nextZoom),
+          y: Math.round(viewportCenter.y - contentCenter.y * nextZoom),
+        },
+        zoom: nextZoom,
+      }
+    }
+
+    if (kind === 'inline') {
+      inlineUserAdjustedRef.current = true
+      setInlineView(updateView)
+    } else {
+      previewUserAdjustedRef.current = true
+      setPreviewView(updateView)
+    }
   }, [])
 
-  const handlePointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
+  const handlePointerDown = useCallback((kind: MermaidViewKind, event: PointerEvent<HTMLDivElement>) => {
     if (!svg || event.button !== 0) {
       return
     }
 
     event.preventDefault()
+    activeViewRef.current = kind
+    if (kind === 'inline') {
+      inlineUserAdjustedRef.current = true
+    } else {
+      previewUserAdjustedRef.current = true
+    }
     event.currentTarget.setPointerCapture(event.pointerId)
     lastPointRef.current = { x: event.clientX, y: event.clientY }
     setIsDragging(true)
@@ -202,10 +394,23 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
     const deltaY = nextPoint.y - lastPoint.y
 
     lastPointRef.current = nextPoint
-    setPan((current) => ({
-      x: current.x + deltaX,
-      y: current.y + deltaY,
-    }))
+    if (activeViewRef.current === 'inline') {
+      setInlineView((current) => ({
+        ...current,
+        pan: {
+          x: current.pan.x + deltaX,
+          y: current.pan.y + deltaY,
+        },
+      }))
+    } else {
+      setPreviewView((current) => ({
+        ...current,
+        pan: {
+          x: current.pan.x + deltaX,
+          y: current.pan.y + deltaY,
+        },
+      }))
+    }
   }, [isDragging])
 
   const endDrag = useCallback((event: PointerEvent<HTMLDivElement>) => {
@@ -217,77 +422,105 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
     setIsDragging(false)
   }, [])
 
-  const diagramContent = (
-    <>
-      <div className='mermaid-toolbar' aria-label='Diagram controls'>
-        <button
-          aria-label='Zoom out'
-          className='mermaid-action'
-          disabled={zoom <= MIN_ZOOM}
-          title='Zoom out'
-          type='button'
-          onClick={() => zoomBy(-0.2)}
-        >
-          <span aria-hidden='true' className='icon-[mdi-light--minus]' />
-        </button>
-        <button
-          aria-label='Reset view'
-          className='mermaid-action mermaid-action-wide'
-          title='Reset view'
-          type='button'
-          onClick={resetView}
-        >
-          {Math.round(zoom * 100)}
-          %
-        </button>
-        <button
-          aria-label='Zoom in'
-          className='mermaid-action'
-          disabled={zoom >= MAX_ZOOM}
-          title='Zoom in'
-          type='button'
-          onClick={() => zoomBy(0.2)}
-        >
-          <span aria-hidden='true' className='icon-[mdi-light--plus]' />
-        </button>
-        <button
-          aria-label={isExpanded ? 'Close full screen preview' : 'Open full screen preview'}
-          className='mermaid-action'
-          title={isExpanded ? 'Close full screen preview' : 'Open full screen preview'}
-          type='button'
-          onClick={() => setIsExpanded((current) => !current)}
-        >
-          {isExpanded
-            ? <span aria-hidden='true' className='icon-[mdi-light--fullscreen-exit]' />
-            : <span aria-hidden='true' className='icon-[mdi-light--fullscreen]' />}
-        </button>
-      </div>
-      <div
-        className='mermaid-viewport'
-        data-dragging={isDragging}
-        onDragStart={(event) => event.preventDefault()}
-        onPointerCancel={endDrag}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={endDrag}
-      >
+  const openPreview = useCallback(() => {
+    previewUserAdjustedRef.current = false
+    setPreviewView(createInitialViewState())
+    setIsExpanded(true)
+  }, [])
+
+  const closePreview = useCallback(() => {
+    setIsExpanded(false)
+  }, [])
+
+  const renderDiagramContent = (kind: MermaidViewKind, view: MermaidViewState) => {
+    const viewportRef = kind === 'inline' ? inlineViewportRef : previewViewportRef
+    const canvasRef = kind === 'inline' ? inlineCanvasRef : previewCanvasRef
+
+    return (
+      <>
+        <div className='mermaid-toolbar' aria-label='Diagram controls'>
+          <button
+            aria-label='Zoom out'
+            className='mermaid-action'
+            disabled={!view.isReady || view.zoom <= MIN_ZOOM}
+            title='Zoom out'
+            type='button'
+            onClick={() => zoomBy(kind, -0.2)}
+          >
+            <span aria-hidden='true' className='icon-[mdi-light--minus]' />
+          </button>
+          <button
+            aria-label='Current zoom'
+            className='mermaid-action mermaid-action-wide'
+            disabled
+            title='Current zoom'
+            type='button'
+          >
+            {Math.round(view.zoom * 100)}
+            %
+          </button>
+          <button
+            aria-label='Auto fit'
+            className='mermaid-action'
+            disabled={!view.isReady}
+            title='Auto fit'
+            type='button'
+            onClick={() => resetView(kind)}
+          >
+            <span aria-hidden='true' className='icon-[mdi--fit-to-screen]' />
+          </button>
+          <button
+            aria-label='Zoom in'
+            className='mermaid-action'
+            disabled={!view.isReady || view.zoom >= MAX_ZOOM}
+            title='Zoom in'
+            type='button'
+            onClick={() => zoomBy(kind, 0.2)}
+          >
+            <span aria-hidden='true' className='icon-[mdi-light--plus]' />
+          </button>
+          <button
+            aria-label={isExpanded ? 'Close full screen preview' : 'Open full screen preview'}
+            className='mermaid-action'
+            title={isExpanded ? 'Close full screen preview' : 'Open full screen preview'}
+            type='button'
+            onClick={isExpanded ? closePreview : openPreview}
+          >
+            {isExpanded
+              ? <span aria-hidden='true' className='icon-[mdi-light--fullscreen-exit]' />
+              : <span aria-hidden='true' className='icon-[mdi-light--fullscreen]' />}
+          </button>
+        </div>
         <div
-          className='mermaid-canvas'
-          style={{
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-          }}
-          dangerouslySetInnerHTML={{ __html: svg ?? '' }}
-        />
-      </div>
-    </>
-  )
+          ref={viewportRef}
+          className='mermaid-viewport'
+          data-dragging={isDragging}
+          onDragStart={(event) => event.preventDefault()}
+          onPointerCancel={endDrag}
+          onPointerDown={(event) => handlePointerDown(kind, event)}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endDrag}
+        >
+          <div
+            ref={canvasRef}
+            className='mermaid-canvas'
+            data-ready={view.isReady}
+            style={{
+              transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom})`,
+            }}
+            dangerouslySetInnerHTML={{ __html: svg ?? '' }}
+          />
+        </div>
+      </>
+    )
+  }
 
   return (
     <figure className='mermaid-diagram'>
       {svg
         ? (
             <>
-              {!isExpanded ? diagramContent : null}
+              {!isExpanded ? renderDiagramContent('inline', inlineView) : null}
               {isExpanded
                 ? (
                     <div
@@ -296,7 +529,7 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
                       className='mermaid-preview'
                       role='dialog'
                     >
-                      {diagramContent}
+                      {renderDiagramContent('preview', previewView)}
                     </div>
                   )
                 : null}

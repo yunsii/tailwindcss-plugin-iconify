@@ -3,6 +3,8 @@ import { HomeLayout } from 'fumadocs-ui/layouts/home'
 import Link from 'next/link'
 
 import { HomeNavState } from '../components/home-nav-state'
+import { SiteBrand } from './site-nav'
+import { siteGithubUrl, siteLinks } from './site-nav-config'
 
 const extractPreview = [
   'iconcat extract',
@@ -58,25 +60,11 @@ export default function HomePage() {
   return (
     <HomeLayout
       className='home-shell'
-      githubUrl='https://github.com/yunsii/tailwindcss-plugin-iconify'
+      githubUrl={siteGithubUrl}
       nav={{
-        title: <BrandMark />,
+        title: <SiteBrand />,
       }}
-      links={[
-        {
-          text: 'Docs',
-          url: '/docs',
-          active: 'nested-url',
-        },
-        {
-          text: 'Frameworks',
-          url: '/docs/concepts/framework-loading',
-        },
-        {
-          text: 'API',
-          url: '/docs/reference/iconcat-tailwind-api-migration',
-        },
-      ]}
+      links={siteLinks}
     >
       <HomeNavState />
       <section className='hero'>
@@ -182,14 +170,5 @@ export default function HomePage() {
         </Cards>
       </section>
     </HomeLayout>
-  )
-}
-
-function BrandMark() {
-  return (
-    <span className='brand-mark'>
-      <span className='brand-glyph'>IC</span>
-      <span>Iconcat</span>
-    </span>
   )
 }
