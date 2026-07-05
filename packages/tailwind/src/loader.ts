@@ -7,6 +7,15 @@ import type { IconifyJSON } from '@iconify/types'
 
 const packageRequire = createRequire(import.meta.url)
 
+export interface IconcatIconSetMetadata {
+  path?: string
+  source?: 'figma' | 'iconify' | 'local'
+}
+
+export interface IconcatIconifyJSON extends IconifyJSON {
+  __iconcat?: IconcatIconSetMetadata
+}
+
 /**
  * Callback for loading icon set
  */
@@ -18,7 +27,7 @@ type IconifyJSONLoaderCallback = () => IconifyJSON
 export interface IconifyPluginLoaderOptions {
   // Custom icon sets
   // Value can be loaded icon set or callback that loads icon set
-  iconSets?: Record<string, IconifyJSON | string | IconifyJSONLoaderCallback>
+  iconSets?: Record<string, IconcatIconifyJSON | string | IconifyJSONLoaderCallback>
   // Directory used to resolve installed @iconify-json/* packages.
   cwd?: string
 }
@@ -73,7 +82,7 @@ export function locateIconSet(prefix: string, cwd = process.cwd()): LocatedIconS
  *
  * Key is filename, not prefix!
  */
-const cache = Object.create(null) as Record<string, IconifyJSON>
+const cache = Object.create(null) as Record<string, IconcatIconifyJSON>
 
 /**
  * Load icon set
@@ -81,7 +90,7 @@ const cache = Object.create(null) as Record<string, IconifyJSON>
 export function loadIconSet(
   prefix: string,
   options: IconifyPluginLoaderOptions,
-): IconifyJSON | undefined {
+): IconcatIconifyJSON | undefined {
   let filename: LocatedIconSet | undefined
 
   // Check for custom icon set
@@ -126,10 +135,16 @@ export function loadIconSet(
 
   // Attempt to load it
   try {
-    const result = JSON.parse(readFileSync(main, 'utf8'))
+    const result = JSON.parse(readFileSync(main, 'utf8')) as IconcatIconifyJSON
     if (!result.info && typeof filename === 'object' && filename.info) {
       // Load info from a separate file
       result.info = JSON.parse(readFileSync(filename.info, 'utf8'))
+    }
+    result.__iconcat ||= {
+      path: main,
+      source: main.includes('/@iconify-json/') || main.includes('\\@iconify-json\\')
+        ? 'iconify'
+        : 'local',
     }
     cache[main] = result
     return result
@@ -139,7 +154,7 @@ export function loadIconSet(
 export function ensureLoadIconSet(
   prefix: string,
   options: IconifyPluginLoaderOptions,
-): IconifyJSON {
+): IconcatIconifyJSON {
   const iconSet = loadIconSet(prefix, options)
   if (!iconSet) {
     throw new Error(

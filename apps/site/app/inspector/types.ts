@@ -25,6 +25,11 @@ export interface ProjectFileReadResult {
 }
 
 export interface InspectorDiagnostic {
+  code?: 'artifact' | 'unknown-icon'
+  column?: number
+  file?: string
+  icon?: string
+  line?: number
   message: string
   severity: 'error' | 'info' | 'warning'
 }
@@ -63,6 +68,7 @@ export interface InspectorIcon {
   source: string
   svg?: string
   svgDataUri?: string
+  svgImageValue?: string
   svgImageUri?: string
   usedClasses: string[]
 }
@@ -70,8 +76,9 @@ export interface InspectorIcon {
 export interface IconSurface {
   id: string
   icons: InspectorIcon[]
-  kind: 'extracted' | 'figma' | 'local'
+  kind: 'figma' | 'local' | 'third-party'
   path: string
+  scope: 'extracted' | 'library'
   title: string
 }
 

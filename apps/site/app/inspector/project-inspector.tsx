@@ -6,7 +6,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from 'fumadocs-ui/components/ui/popover'
-import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useReducer, useState } from 'react'
 
 import {
   Eyebrow,
@@ -28,6 +28,8 @@ import {
   MemoIconGrid,
   SegmentButton,
   SummaryMetric,
+  UnknownIconWarnings,
+  WarningDetail,
 } from './inspector-ui'
 import {
   findArtifactForPage,
@@ -35,19 +37,21 @@ import {
   inspectProjectFiles,
   readDirectoryFiles,
 } from './project-data'
+import { createUnknownIconWarnings } from './warnings'
 
 import type {
   BrowserDirectoryHandle,
   CssArtifact,
+  IconSurface,
   InspectorIcon,
   InspectorSource,
   MainView,
   ProjectFileReadResult,
 } from './types'
 
-const INITIAL_RENDER_LIMIT = 160
-const RENDER_LIMIT_STEP = 160
 const RESTORE_TIMEOUT_MS = 3500
+const INITIAL_ICON_RENDER_LIMIT = 180
+const ICON_RENDER_BATCH_SIZE = 240
 let hasCheckedCachedSource = false
 let cachedInspectorState: InspectorInitialState | undefined
 
@@ -57,12 +61,66 @@ interface InspectorInitialState {
   sources: InspectorSource[]
 }
 
+interface IconRenderWindow {
+  key: string
+  limit: number
+}
+
+type IconRenderWindowAction
+  = | {
+    key: string
+    total: number
+    type: 'reset'
+  }
+  | {
+    key: string
+    total: number
+    type: 'grow'
+  }
+
 function cssViewLabel(activePage: { route: string } | undefined, artifact: CssArtifact | undefined) {
   if (activePage) {
     return artifact ? `${activePage.route} · ${artifact.file}` : activePage.route
   }
 
   return artifact?.file || 'Generated CSS artifacts'
+}
+
+function getSourceView(kind: string): {
+  kind?: IconSurface['kind']
+  scope: 'extracted' | 'library'
+} {
+  if (kind === 'figma-library') {
+    return { kind: 'figma', scope: 'library' }
+  }
+  if (kind === 'local-library') {
+    return { kind: 'local', scope: 'library' }
+  }
+  if (kind === 'figma' || kind === 'local' || kind === 'third-party') {
+    return { kind, scope: 'extracted' }
+  }
+  return { scope: 'extracted' }
+}
+
+function iconRenderWindowReducer(
+  state: IconRenderWindow,
+  action: IconRenderWindowAction,
+): IconRenderWindow {
+  if (action.type === 'reset') {
+    return {
+      key: action.key,
+      limit: Math.min(INITIAL_ICON_RENDER_LIMIT, action.total),
+    }
+  }
+
+  if (state.key !== action.key) {
+    return state
+  }
+
+  return {
+    key: action.key,
+    limit: Math.min(state.limit + ICON_RENDER_BATCH_SIZE, action.total),
+  }
 }
 
 export function ProjectInspector({
@@ -188,15 +246,23 @@ function ProjectInspectorWorkspace({
   const [selectedPage, setSelectedPage] = useState('all')
   const [selectedArtifactFile, setSelectedArtifactFile] = useState<string>()
   const [selectedIconId, setSelectedIconId] = useState<string>()
+  const [selectedWarningIcon, setSelectedWarningIcon] = useState<string>()
   const [mainView, setMainView] = useState<MainView>('icons')
+  const [iconRenderWindow, dispatchIconRenderWindow] = useReducer(iconRenderWindowReducer, {
+    key: '',
+    limit: INITIAL_ICON_RENDER_LIMIT,
+  })
   const [copiedValue, setCopiedValue] = useState<string>()
-  const [displayLimit, setDisplayLimit] = useState(INITIAL_RENDER_LIMIT)
   const [error, setError] = useState<string | undefined>(initialError)
   const deferredQuery = useDeferredValue(query)
   const activeSource = sources.find((source) => source.id === activeSourceId) || sources[0]
   const inspection = activeSource.inspection
 
   const allIcons = useMemo(() => inspection.surfaces.flatMap((surface) => surface.icons), [inspection])
+  const extractedIcons = useMemo(() => inspection.surfaces
+    .filter((surface) => surface.scope === 'extracted')
+    .flatMap((surface) => surface.icons), [inspection])
+  const selectedSourceView = useMemo(() => getSourceView(selectedKind), [selectedKind])
   const iconById = useMemo(() => {
     const icons = new Map<string, InspectorIcon>()
     for (const icon of allIcons) {
@@ -206,16 +272,24 @@ function ProjectInspectorWorkspace({
   }, [allIcons])
 
   const visibleIcons = useMemo(() => {
+    if (selectedKind === 'warnings') {
+      return []
+    }
+
     const normalizedQuery = deferredQuery.trim().toLowerCase()
     const icons: InspectorIcon[] = []
 
     for (const surface of inspection.surfaces) {
-      if (selectedKind !== 'all' && surface.kind !== selectedKind) {
+      if (selectedSourceView.kind && surface.kind !== selectedSourceView.kind) {
+        continue
+      }
+      if (surface.scope !== selectedSourceView.scope) {
         continue
       }
 
       for (const icon of surface.icons) {
-        const pageMatched = selectedPage === 'all'
+        const pageMatched = surface.scope === 'library'
+          || selectedPage === 'all'
           || icon.pages.includes(selectedPage)
           || (selectedPage !== 'all' && icon.pages.includes('global'))
         const queryMatched = !normalizedQuery
@@ -228,25 +302,70 @@ function ProjectInspectorWorkspace({
     }
 
     return icons
-  }, [deferredQuery, inspection, selectedKind, selectedPage])
+  }, [deferredQuery, inspection, selectedKind, selectedPage, selectedSourceView])
+  const iconRenderKey = `${activeSourceId}:${selectedKind}:${selectedPage}:${deferredQuery}`
+  const currentIconRenderLimit = iconRenderWindow.key === iconRenderKey
+    ? iconRenderWindow.limit
+    : Math.min(INITIAL_ICON_RENDER_LIMIT, visibleIcons.length)
+  const renderedIcons = useMemo(() => (
+    mainView === 'css' || selectedKind === 'warnings'
+      ? []
+      : visibleIcons.slice(0, currentIconRenderLimit)
+  ), [currentIconRenderLimit, mainView, selectedKind, visibleIcons])
+  const iconRenderLabel = renderedIcons.length < visibleIcons.length
+    ? `${renderedIcons.length}/${visibleIcons.length} rendered`
+    : `${visibleIcons.length} shown`
+  const warningIcons = useMemo(() => createUnknownIconWarnings(inspection.diagnostics), [inspection.diagnostics])
+  const visibleWarnings = useMemo(() => {
+    if (selectedKind !== 'warnings') {
+      return []
+    }
+
+    const normalizedQuery = deferredQuery.trim().toLowerCase()
+    if (!normalizedQuery) {
+      return warningIcons
+    }
+
+    return warningIcons.filter((warning) =>
+      warning.icon.toLowerCase().includes(normalizedQuery)
+      || warning.locations.some((location) => location.toLowerCase().includes(normalizedQuery)))
+  }, [deferredQuery, selectedKind, warningIcons])
 
   const selectedIcon = selectedIconId ? iconById.get(selectedIconId) : undefined
+  const selectedWarning = selectedWarningIcon
+    ? warningIcons.find((warning) => warning.icon === selectedWarningIcon)
+    : undefined
   const selectedIconCssRules = useMemo(() => (
     selectedIcon ? findIconCssRules(selectedIcon, inspection.artifacts) : []
   ), [inspection.artifacts, selectedIcon])
-
-  const renderedIcons = useMemo(
-    () => visibleIcons.slice(0, displayLimit),
-    [displayLimit, visibleIcons],
-  )
+  const visibleDiagnostics = useMemo(() => (
+    inspection.diagnostics.filter((diagnostic) => diagnostic.code !== 'unknown-icon')
+  ), [inspection.diagnostics])
 
   const sourceCounts = useMemo(() => {
-    const counts = new Map<string, number>([['all', inspection.iconCount]])
+    const counts = new Map<string, number>([
+      ['all', 0],
+      ['figma', 0],
+      ['third-party', 0],
+      ['local', 0],
+      ['figma-library', 0],
+      ['local-library', 0],
+    ])
     for (const surface of inspection.surfaces) {
-      counts.set(surface.kind, (counts.get(surface.kind) || 0) + surface.icons.length)
+      if (surface.scope === 'extracted') {
+        counts.set('all', (counts.get('all') || 0) + surface.icons.length)
+        counts.set(surface.kind, (counts.get(surface.kind) || 0) + surface.icons.length)
+      }
+      if (surface.kind === 'figma' && surface.scope === 'library') {
+        counts.set('figma-library', (counts.get('figma-library') || 0) + surface.icons.length)
+      }
+      if (surface.kind === 'local' && surface.scope === 'library') {
+        counts.set('local-library', (counts.get('local-library') || 0) + surface.icons.length)
+      }
     }
+    counts.set('warnings', warningIcons.length)
     return counts
-  }, [inspection])
+  }, [inspection, warningIcons])
 
   const activePage = useMemo(() => (
     selectedPage === 'all'
@@ -260,10 +379,13 @@ function ProjectInspectorWorkspace({
     || activeArtifacts[0]
   ), [activeArtifacts, selectedArtifactFile])
   const iconStats = useMemo(() => ({
-    allowlisted: allIcons.filter((icon) => icon.allowlisted).length,
-    fixed: allIcons.filter((icon) => icon.colorMode === 'fixed').length,
-    recolorable: allIcons.filter((icon) => icon.colorMode === 'recolorable').length,
-  }), [allIcons])
+    allowlisted: extractedIcons.filter((icon) => icon.allowlisted).length,
+    fixed: extractedIcons.filter((icon) => icon.colorMode === 'fixed').length,
+    recolorable: extractedIcons.filter((icon) => icon.colorMode === 'recolorable').length,
+  }), [extractedIcons])
+  const iconSummaryValue = selectedSourceView.scope === 'library'
+    ? String(visibleIcons.length)
+    : `${visibleIcons.length}/${inspection.iconCount}`
   const cssStats = useMemo(() => {
     const artifacts = dedupeArtifacts(inspection.artifacts)
     return {
@@ -279,7 +401,7 @@ function ProjectInspectorWorkspace({
     }
 
     const preload = () => preloadCssPreview()
-    const idleScheduler = window as typeof window & {
+    const idleScheduler = window as unknown as {
       cancelIdleCallback?: (handle: number) => void
       requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number
     }
@@ -295,20 +417,91 @@ function ProjectInspectorWorkspace({
     return () => window.clearTimeout(timeoutId)
   }, [inspection.artifacts])
 
-  function resetDisplayLimit() {
-    setDisplayLimit(INITIAL_RENDER_LIMIT)
-  }
+  useEffect(() => {
+    if (mainView === 'css' || selectedKind === 'warnings') {
+      return
+    }
+
+    let cancelled = false
+    const idleScheduler = window as unknown as {
+      cancelIdleCallback?: (handle: number) => void
+      requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number
+    }
+    const requestIdle = typeof idleScheduler.requestIdleCallback === 'function'
+      ? idleScheduler.requestIdleCallback
+      : undefined
+    const cancelIdle = typeof idleScheduler.cancelIdleCallback === 'function'
+      ? idleScheduler.cancelIdleCallback
+      : undefined
+    let idleId: number | undefined
+    let frameId: number | undefined
+    let nextLimit = Math.min(INITIAL_ICON_RENDER_LIMIT, visibleIcons.length)
+
+    const schedule = (callback: () => void) => {
+      if (requestIdle && cancelIdle) {
+        idleId = requestIdle(callback, { timeout: 120 })
+        return
+      }
+
+      frameId = window.requestAnimationFrame(callback)
+    }
+
+    startTransition(() => {
+      dispatchIconRenderWindow({
+        key: iconRenderKey,
+        total: visibleIcons.length,
+        type: 'reset',
+      })
+    })
+
+    const grow = () => {
+      if (cancelled) {
+        return
+      }
+
+      nextLimit = Math.min(nextLimit + ICON_RENDER_BATCH_SIZE, visibleIcons.length)
+      startTransition(() => {
+        dispatchIconRenderWindow({
+          key: iconRenderKey,
+          total: visibleIcons.length,
+          type: 'grow',
+        })
+      })
+
+      if (nextLimit < visibleIcons.length) {
+        schedule(grow)
+      }
+    }
+
+    if (visibleIcons.length > INITIAL_ICON_RENDER_LIMIT) {
+      schedule(grow)
+    }
+
+    return () => {
+      cancelled = true
+      if (idleId !== undefined) {
+        cancelIdle?.(idleId)
+      }
+      if (frameId !== undefined) {
+        window.cancelAnimationFrame(frameId)
+      }
+    }
+  }, [iconRenderKey, mainView, selectedKind, visibleIcons.length])
 
   function updateQuery(value: string) {
     setQuery(value)
-    resetDisplayLimit()
   }
 
   function updateSelectedKind(value: string) {
     setActiveKind(value)
     startTransition(() => {
       setSelectedKind(value)
-      resetDisplayLimit()
+      if (value === 'warnings') {
+        setSelectedIconId(undefined)
+        setMainView('icons')
+      } else {
+        setSelectedWarningIcon(undefined)
+      }
     })
   }
 
@@ -319,7 +512,6 @@ function ProjectInspectorWorkspace({
       if (mainView === 'css') {
         setSelectedArtifactFile(findArtifactForPage(value, inspection)?.file)
       }
-      resetDisplayLimit()
     })
   }
 
@@ -327,6 +519,7 @@ function ProjectInspectorWorkspace({
     setMainView(view)
     if (view === 'css') {
       setSelectedIconId(undefined)
+      setSelectedWarningIcon(undefined)
       setSelectedArtifactFile((current) => current || findArtifactForPage(selectedPage, inspection)?.file)
     }
   }
@@ -334,6 +527,7 @@ function ProjectInspectorWorkspace({
   function showCssArtifact(artifact?: CssArtifact) {
     setMainView('css')
     setSelectedIconId(undefined)
+    setSelectedWarningIcon(undefined)
     setSelectedArtifactFile(artifact?.file)
   }
 
@@ -386,8 +580,8 @@ function ProjectInspectorWorkspace({
     setSelectedPage('all')
     setSelectedArtifactFile(undefined)
     setSelectedIconId(undefined)
+    setSelectedWarningIcon(undefined)
     setMainView('icons')
-    setDisplayLimit(INITIAL_RENDER_LIMIT)
   }
 
   function selectSource(sourceId: string) {
@@ -405,14 +599,22 @@ function ProjectInspectorWorkspace({
   const selectIcon = useCallback((id: string) => {
     setMainView('icons')
     setSelectedIconId(id)
+    setSelectedWarningIcon(undefined)
+  }, [])
+
+  const selectWarning = useCallback((value: string) => {
+    setMainView('icons')
+    setActiveKind('warnings')
+    startTransition(() => {
+      setSelectedKind('warnings')
+      setSelectedIconId(undefined)
+      setSelectedWarningIcon(value)
+    })
   }, [])
 
   const closeIconDetail = useCallback(() => {
     setSelectedIconId(undefined)
-  }, [])
-
-  const loadMoreIcons = useCallback(() => {
-    setDisplayLimit((current) => current + RENDER_LIMIT_STEP)
+    setSelectedWarningIcon(undefined)
   }, [])
 
   const selectArtifact = useCallback((file: string) => {
@@ -426,6 +628,15 @@ function ProjectInspectorWorkspace({
       setCopiedValue((current) => current === value ? undefined : current)
     }, 1200)
   }, [])
+  const viewAction = selectedKind === 'warnings'
+    ? null
+    : (
+        <MainViewSwitch
+          activeView={mainView}
+          disabled={!activeArtifacts.length}
+          onChange={updateMainView}
+        />
+      )
 
   return (
     <main className='mx-auto grid h-[calc(100dvh-(var(--spacing)*14))] min-h-0 w-full max-w-[calc(var(--spacing)*350)] p-4.5 text-[length:calc(var(--spacing)*3.75)] leading-normal max-mobile:h-auto max-mobile:min-h-[calc(100dvh-(var(--spacing)*14))] max-mobile:px-3 max-mobile:pt-3.5 max-mobile:pb-24'>
@@ -467,7 +678,7 @@ function ProjectInspectorWorkspace({
           <section className='grid grid-cols-[minmax(calc(var(--spacing)*45),1.2fr)_repeat(9,minmax(calc(var(--spacing)*22),1fr))] border-b border-iconcat-line pb-3.5 max-tablet:grid-cols-3 max-mobile:-mx-3 max-mobile:flex max-mobile:snap-x max-mobile:gap-2 max-mobile:overflow-x-auto max-mobile:px-3 max-mobile:pb-3' aria-label='Project summary'>
             <SummaryMetric label='Project' value={inspection.name} />
             <SummaryMetric label='Mode' value={inspection.mode} />
-            <SummaryMetric label='Icons' value={`${visibleIcons.length}/${inspection.iconCount}`} />
+            <SummaryMetric label='Icons' value={iconSummaryValue} />
             <SummaryMetric label='Files read' value={String(inspection.filesRead)} />
             <SummaryMetric label='CSS files' value={String(cssStats.files)} />
             <SummaryMetric label='CSS size' value={cssStats.bytes === undefined ? '-' : formatBytes(cssStats.bytes)} />
@@ -480,31 +691,50 @@ function ProjectInspectorWorkspace({
 
         <section
           className={cn(
-            'grid min-h-0 grid-cols-[calc(var(--spacing)*62)_minmax(calc(var(--spacing)*95),1fr)_calc(var(--spacing)*85)] items-stretch gap-4.5 overflow-hidden max-tablet:grid-cols-1 max-tablet:overflow-visible max-mobile:flex max-mobile:flex-col max-mobile:gap-3.5',
+            'grid min-h-0 min-w-0 grid-cols-[calc(var(--spacing)*62)_minmax(0,1fr)_calc(var(--spacing)*85)] items-stretch gap-4.5 overflow-hidden max-tablet:grid-cols-1 max-tablet:overflow-visible max-mobile:flex max-mobile:flex-col max-mobile:gap-3.5',
           )}
         >
           <aside className='grid min-h-0 content-start gap-3.5 overflow-auto border-r border-iconcat-line pr-3.5 max-tablet:border-r-0 max-tablet:border-b max-tablet:pb-4 max-tablet:pr-0 max-mobile:mx-[-12px] max-mobile:gap-2 max-mobile:px-3 max-mobile:pb-3'>
             <section className='grid min-w-0 gap-1 max-mobile:flex max-mobile:overflow-x-auto max-mobile:pb-px'>
+              <h2 className='m-0 mb-0.5 text-sm font-extrabold tracking-normal text-muted-foreground max-mobile:sticky max-mobile:left-0 max-mobile:z-1 max-mobile:min-w-15.5 max-mobile:flex-none max-mobile:self-center max-mobile:bg-linear-to-r max-mobile:from-background max-mobile:from-70% max-mobile:to-transparent max-mobile:pr-4 max-mobile:text-xs'>Libraries</h2>
+              <SegmentButton
+                active={activeKind === 'figma-library'}
+                label={`Figma all (${sourceCounts.get('figma-library') || 0})`}
+                onClick={() => updateSelectedKind('figma-library')}
+              />
+              <SegmentButton
+                active={activeKind === 'local-library'}
+                label={`Local all (${sourceCounts.get('local-library') || 0})`}
+                onClick={() => updateSelectedKind('local-library')}
+              />
+            </section>
+
+            <section className='grid min-w-0 gap-1 max-mobile:flex max-mobile:overflow-x-auto max-mobile:pb-px'>
               <h2 className='m-0 mb-0.5 text-sm font-extrabold tracking-normal text-muted-foreground max-mobile:sticky max-mobile:left-0 max-mobile:z-1 max-mobile:min-w-15.5 max-mobile:flex-none max-mobile:self-center max-mobile:bg-linear-to-r max-mobile:from-background max-mobile:from-70% max-mobile:to-transparent max-mobile:pr-4 max-mobile:text-xs'>Sources</h2>
               <SegmentButton
                 active={activeKind === 'all'}
-                label={`All (${sourceCounts.get('all') || 0})`}
+                label={`All extracted (${sourceCounts.get('all') || 0})`}
                 onClick={() => updateSelectedKind('all')}
               />
               <SegmentButton
-                active={activeKind === 'extracted'}
-                label={`Extracted (${sourceCounts.get('extracted') || 0})`}
-                onClick={() => updateSelectedKind('extracted')}
+                active={activeKind === 'figma'}
+                label={`Figma extracted (${sourceCounts.get('figma') || 0})`}
+                onClick={() => updateSelectedKind('figma')}
+              />
+              <SegmentButton
+                active={activeKind === 'third-party'}
+                label={`Third-party extracted (${sourceCounts.get('third-party') || 0})`}
+                onClick={() => updateSelectedKind('third-party')}
               />
               <SegmentButton
                 active={activeKind === 'local'}
-                label={`Local JSON (${sourceCounts.get('local') || 0})`}
+                label={`Local extracted (${sourceCounts.get('local') || 0})`}
                 onClick={() => updateSelectedKind('local')}
               />
               <SegmentButton
-                active={activeKind === 'figma'}
-                label={`Figma JSON (${sourceCounts.get('figma') || 0})`}
-                onClick={() => updateSelectedKind('figma')}
+                active={activeKind === 'warnings'}
+                label={`Warnings (${sourceCounts.get('warnings') || 0})`}
+                onClick={() => updateSelectedKind('warnings')}
               />
             </section>
 
@@ -526,32 +756,31 @@ function ProjectInspectorWorkspace({
             </section>
 
             <Diagnostics
-              diagnostics={inspection.diagnostics}
+              diagnostics={visibleDiagnostics}
               generateCommand={inspection.generateCommand}
             />
           </aside>
 
-          <section className='grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-2.5'>
+          <section className='grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-2.5 overflow-hidden'>
             <div className='grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 border-b border-iconcat-line pb-2.5 max-mobile:grid-cols-1 max-mobile:gap-2'>
               <div>
-                <h2 className='m-0 text-lg leading-tight'>{mainView === 'css' ? 'CSS file' : 'Icons'}</h2>
+                <h2 className='m-0 text-lg leading-tight'>
+                  {mainView === 'css' ? 'CSS file' : selectedKind === 'warnings' ? 'Warnings' : 'Icons'}
+                </h2>
                 <span className='overflow-hidden text-ellipsis whitespace-nowrap text-sm font-bold text-muted-foreground'>
                   {mainView === 'css'
                     ? cssViewLabel(activePage, selectedArtifact)
-                    : (
-                        <>
-                          {visibleIcons.length}
-                          {' shown'}
-                          {selectedPage !== 'all' ? ` on ${selectedPage}` : ''}
-                        </>
-                      )}
+                    : selectedKind === 'warnings'
+                      ? `${visibleWarnings.length} warnings`
+                      : (
+                          <>
+                            {iconRenderLabel}
+                            {selectedPage !== 'all' ? ` on ${selectedPage}` : ''}
+                          </>
+                        )}
                 </span>
               </div>
-              <MainViewSwitch
-                activeView={mainView}
-                disabled={!activeArtifacts.length}
-                onChange={updateMainView}
-              />
+              {viewAction}
             </div>
 
             {mainView === 'css'
@@ -566,19 +795,27 @@ function ProjectInspectorWorkspace({
                   />
                 )
               : (
-                  <MemoIconGrid
-                    icons={renderedIcons}
-                    onLoadMore={loadMoreIcons}
-                    onSelect={selectIcon}
-                    totalIcons={visibleIcons.length}
-                  />
+                  selectedKind === 'warnings'
+                    ? (
+                        <UnknownIconWarnings
+                          selectedWarningIcon={selectedWarningIcon}
+                          warnings={visibleWarnings}
+                          onSelectWarning={selectWarning}
+                        />
+                      )
+                    : (
+                        <MemoIconGrid
+                          icons={renderedIcons}
+                          onSelect={selectIcon}
+                        />
+                      )
                 )}
           </section>
 
-          {selectedIcon
+          {selectedIcon || selectedWarning
             ? (
                 <button
-                  aria-label='Close icon detail'
+                  aria-label='Close detail'
                   className='fixed inset-0 z-[59] hidden cursor-pointer border-0 bg-background/40 p-0 max-mobile:block'
                   onClick={closeIconDetail}
                   type='button'
@@ -587,19 +824,30 @@ function ProjectInspectorWorkspace({
             : null}
           <aside
             className={cn(
-              'grid min-h-0 content-start gap-4.5 overflow-auto border-l border-iconcat-line pl-3.5 max-tablet:overflow-visible max-tablet:border-l-0 max-tablet:border-t max-tablet:pt-4 max-tablet:pl-0',
-              !selectedIcon && 'max-mobile:hidden',
-              selectedIcon && 'max-mobile:fixed max-mobile:inset-x-0 max-mobile:bottom-0 max-mobile:z-[60] max-mobile:block max-mobile:max-h-[min(78dvh,calc(var(--spacing)*160))] max-mobile:overflow-auto max-mobile:rounded-t-[calc(var(--spacing)*4.5)] max-mobile:border max-mobile:border-b-0 max-mobile:border-iconcat-line max-mobile:bg-linear-to-b max-mobile:from-background max-mobile:to-background max-mobile:px-3.5 max-mobile:pt-3 max-mobile:pb-4.5 max-mobile:shadow-[0_calc(var(--spacing)*-4.5)_calc(var(--spacing)*13.5)_color-mix(in_oklab,var(--color-fd-primary)_16%,transparent)] max-mobile:before:mx-auto max-mobile:before:mb-3 max-mobile:before:block max-mobile:before:h-1 max-mobile:before:w-10 max-mobile:before:rounded-full max-mobile:before:bg-muted-foreground/30 max-mobile:before:content-[\"\"]',
+              'grid min-h-0 min-w-0 content-start gap-4.5 overflow-y-auto overflow-x-hidden border-l border-iconcat-line pl-3.5 max-tablet:overflow-visible max-tablet:border-l-0 max-tablet:border-t max-tablet:pt-4 max-tablet:pl-0',
+              !selectedIcon && !selectedWarning && 'max-mobile:hidden',
+              (selectedIcon || selectedWarning) && 'max-mobile:fixed max-mobile:inset-x-0 max-mobile:bottom-0 max-mobile:z-[60] max-mobile:block max-mobile:max-h-[min(78dvh,calc(var(--spacing)*160))] max-mobile:overflow-auto max-mobile:rounded-t-[calc(var(--spacing)*4.5)] max-mobile:border max-mobile:border-b-0 max-mobile:border-iconcat-line max-mobile:bg-linear-to-b max-mobile:from-background max-mobile:to-background max-mobile:px-3.5 max-mobile:pt-3 max-mobile:pb-4.5 max-mobile:shadow-[0_calc(var(--spacing)*-4.5)_calc(var(--spacing)*13.5)_color-mix(in_oklab,var(--color-fd-primary)_16%,transparent)] max-mobile:before:mx-auto max-mobile:before:mb-3 max-mobile:before:block max-mobile:before:h-1 max-mobile:before:w-10 max-mobile:before:rounded-full max-mobile:before:bg-muted-foreground/30 max-mobile:before:content-[\"\"]',
             )}
           >
-            <IconDetail
-              copiedValue={copiedValue}
-              cssRules={selectedIconCssRules}
-              icon={selectedIcon}
-              onCopy={copyText}
-              onClose={closeIconDetail}
-              onOpenCssFile={showCssArtifact}
-            />
+            {selectedWarning
+              ? (
+                  <WarningDetail
+                    copiedValue={copiedValue}
+                    warning={selectedWarning}
+                    onClose={closeIconDetail}
+                    onCopy={copyText}
+                  />
+                )
+              : (
+                  <IconDetail
+                    copiedValue={copiedValue}
+                    cssRules={selectedIconCssRules}
+                    icon={selectedIcon}
+                    onCopy={copyText}
+                    onClose={closeIconDetail}
+                    onOpenCssFile={showCssArtifact}
+                  />
+                )}
           </aside>
         </section>
       </section>

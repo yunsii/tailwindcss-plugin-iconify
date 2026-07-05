@@ -14,6 +14,7 @@
     "@iconcat/example-fixtures": "workspace:*",
     "@iconcat/next": "workspace:*",
     "@iconcat/tailwind": "workspace:*",
+    "@iconify/utils": "^2.3.0",
     "@monaco-editor/react": "^4.7.0",
     "fumadocs-mdx": "^15.0.13",
     "fumadocs-ui": "^16.10.6",

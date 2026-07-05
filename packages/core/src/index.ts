@@ -2,12 +2,14 @@ export {
   defineIconcatCatalog,
   mergeCatalogIcons,
   normalizeCatalogIcons,
+  normalizeCatalogIconSetMetadata,
   normalizeIconcatCatalog,
   normalizeIconClassNames,
 } from './catalog'
 export type {
   IconcatCatalog,
   IconcatCatalogIcons,
+  IconcatCatalogIconSetMetadata,
   IconcatDiagnostic,
   IconcatDiagnosticSeverity,
   IconcatEntryCatalog,

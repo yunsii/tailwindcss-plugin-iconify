@@ -1,6 +1,7 @@
-import { readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 
+import { writeIconCatalog } from '@iconcat/extractor'
 import { resolve } from 'pathe'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -147,6 +148,214 @@ describe('testing catalog plugin options', () => {
 
     expect(css).toContain('.i-\\[mdi-light--home\\]')
     expect(css).not.toContain('.icon-\\[mdi-light--home\\]')
+  })
+
+  it('splits mixed color modes within the same icon set prefix', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-mixed-mode-css-${process.pid}`)
+    await rm(cwd, { recursive: true, force: true })
+
+    await createIconcatCSSArtifact({
+      artifactMode: 'global',
+      output: '.iconcat/iconcat.[hash].css',
+      manifest: '.iconcat/manifest.json',
+      iconSets: {
+        mixed: {
+          prefix: 'mixed',
+          icons: {
+            colorable: {
+              body: '<path fill="currentColor" d="M0 0h24v24H0z"/>',
+            },
+            fixed: {
+              body: '<path fill="#ff0000" d="M0 0h12v24H0z"/><path fill="#00ff00" d="M12 0h12v24H12z"/>',
+            },
+          },
+        },
+      },
+    }).write({
+      cwd,
+      catalog: {
+        version: 1,
+        icons: {
+          mixed: ['colorable', 'fixed'],
+        },
+      },
+    })
+
+    const manifest = JSON.parse(
+      await readFile(resolve(cwd, '.iconcat/manifest.json'), 'utf8'),
+    ) as TestGlobalManifest
+    const css = await readFile(resolve(cwd, '.iconcat', manifest.files.normal!.file), 'utf8')
+
+    expect(css).toContain('.icon-\\[mixed--colorable\\]')
+    expect(css).toContain('.icon-\\[mixed--fixed\\]')
+    expect(css).toContain('mask-image: var(--svg)')
+    expect(css).toContain('.icon-\\[mixed--fixed\\] {')
+    expect(css).toContain('background-image:')
+    expect(css).not.toContain('.icon-\\[mixed--fixed\\] {\n  --svg:')
+  })
+
+  it('writes explicit icon set source metadata to catalog output', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-icon-set-metadata-${process.pid}`)
+    await rm(cwd, { recursive: true, force: true })
+    await mkdir(resolve(cwd, 'src/app'), { recursive: true })
+    await writeFile(resolve(cwd, 'src/app/page.tsx'), '<span className="icon-[brand--logo]" />')
+
+    await writeIconCatalog({
+      cwd,
+      entries: ['src/app/page.tsx'],
+      output: '.iconcat/catalog.json',
+      bundler: {
+        name: 'test',
+        async bundle() {
+          return {
+            entries: [{
+              file: 'src/app/page.tsx',
+              modules: ['src/app/page.tsx'],
+              name: 'src/app/page.tsx',
+            }],
+            modules: [{
+              code: '<span className="icon-[brand--logo]" />',
+              file: 'src/app/page.tsx',
+            }],
+          }
+        },
+      },
+      extractors: {
+        classPrefixes: ['icon'],
+        iconSets: {
+          brand: {
+            icons: {
+              logo: {},
+            },
+          },
+        },
+      },
+      artifacts: [
+        createIconcatCSSArtifact({
+          artifactMode: 'global',
+          output: '.iconcat/iconcat.[hash].css',
+          manifest: '.iconcat/manifest.json',
+          iconSets: {
+            brand: {
+              __iconcat: {
+                path: 'src/assets/figma/brand/icons.json',
+                source: 'figma',
+              },
+              prefix: 'brand',
+              icons: {
+                logo: {
+                  body: '<path fill="currentColor" d="M0 0h24v24H0z"/>',
+                },
+              },
+            },
+          },
+        }),
+      ],
+    })
+
+    const catalog = JSON.parse(
+      await readFile(resolve(cwd, '.iconcat/catalog.json'), 'utf8'),
+    ) as {
+      iconSets?: Record<string, { count?: number, path?: string, source?: string }>
+    }
+
+    expect(catalog.iconSets?.brand).toMatchObject({
+      count: 1,
+      icons: {
+        prefix: 'brand',
+        icons: {
+          logo: {
+            body: '<path fill="currentColor" d="M0 0h24v24H0z"/>',
+          },
+        },
+      },
+      path: 'src/assets/figma/brand/icons.json',
+      source: 'figma',
+    })
+  })
+
+  it('treats inline custom icon sets as local catalog metadata', async () => {
+    const cwd = resolve(tmpdir(), `iconcat-inline-local-icon-set-${process.pid}`)
+    await rm(cwd, { recursive: true, force: true })
+    await mkdir(resolve(cwd, 'src/app'), { recursive: true })
+    await writeFile(resolve(cwd, 'src/app/page.tsx'), '<span className="icon-[inline--logo]" />')
+
+    await writeIconCatalog({
+      cwd,
+      entries: ['src/app/page.tsx'],
+      output: '.iconcat/catalog.json',
+      bundler: {
+        name: 'test',
+        async bundle() {
+          return {
+            entries: [{
+              file: 'src/app/page.tsx',
+              modules: ['src/app/page.tsx'],
+              name: 'src/app/page.tsx',
+            }],
+            modules: [{
+              code: '<span className="icon-[inline--logo]" />',
+              file: 'src/app/page.tsx',
+            }],
+          }
+        },
+      },
+      extractors: {
+        classPrefixes: ['icon'],
+        iconSets: {
+          inline: {
+            icons: {
+              logo: {},
+            },
+          },
+        },
+      },
+      artifacts: [
+        createIconcatCSSArtifact({
+          artifactMode: 'global',
+          output: '.iconcat/iconcat.[hash].css',
+          manifest: '.iconcat/manifest.json',
+          iconSets: {
+            inline: {
+              prefix: 'inline',
+              icons: {
+                logo: {
+                  body: '<path fill="currentColor" d="M0 0h24v24H0z"/>',
+                },
+              },
+            },
+          },
+        }),
+      ],
+    })
+
+    const manifest = JSON.parse(
+      await readFile(resolve(cwd, '.iconcat/manifest.json'), 'utf8'),
+    ) as TestGlobalManifest
+    expect(manifest.files.normal).toEqual(expect.objectContaining({
+      icons: 1,
+    }))
+
+    const css = await readFile(resolve(cwd, '.iconcat', manifest.files.normal!.file), 'utf8')
+    expect(css).toContain('.icon-\\[inline--logo\\]')
+
+    const catalog = JSON.parse(
+      await readFile(resolve(cwd, '.iconcat/catalog.json'), 'utf8'),
+    ) as {
+      iconSets?: Record<string, { icons?: unknown, source?: string }>
+    }
+
+    expect(catalog.iconSets?.inline).toMatchObject({
+      icons: {
+        prefix: 'inline',
+        icons: {
+          logo: {
+            body: '<path fill="currentColor" d="M0 0h24v24H0z"/>',
+          },
+        },
+      },
+      source: 'local',
+    })
   })
 
   it('writes page CSS artifacts with global and page scoped styles', async () => {

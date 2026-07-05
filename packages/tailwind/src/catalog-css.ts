@@ -12,21 +12,26 @@ import {
 import {
   mergeCatalogIcons,
   normalizeCatalogIcons,
+  normalizeCatalogIconSetMetadata,
   normalizeIconcatCatalog,
 } from '@iconcat/core'
 import { getIconsCSS } from '@iconify/utils/lib/css/icons'
 
 import type {
   IconcatCatalog,
+  IconcatCatalogIconSetMetadata,
 } from '@iconcat/core'
+import type { IconCSSMode } from '@iconify/utils/lib/css/types'
 
 import {
   iconifyJsonToPreviewSet,
   writeIconPreviewFile,
 } from './helpers/icon-preview'
+import { detectIconCSSMode } from './icon-css-mode'
 import { ensureLoadIconSet } from './loader'
 
 import type { IconPreviewIcon, IconPreviewSet } from './helpers/icon-preview'
+import type { IconcatIconifyJSON } from './loader'
 import type { IconCatalogInput, StaticIconsOptions } from './options'
 
 export interface IconcatCSSArtifactOptions extends StaticIconsOptions {
@@ -62,13 +67,125 @@ export function generateIconcatCSS(
     .map(([prefix, names]) => {
       const iconSet = ensureLoadIconSet(prefix, options)
 
-      return getIconsCSS(iconSet, names, {
+      if (options.mode) {
+        return generateIconcatCSSGroup(iconSet, names, {
+          ...options,
+          iconSelector,
+        })
+      }
+
+      const groupedNames = groupNamesByDetectedCSSMode(iconSet, names, {
         ...options,
         iconSelector,
-      }).trim()
+      })
+
+      return [
+        generateIconcatCSSGroup(iconSet, groupedNames.mask, {
+          ...options,
+          iconSelector,
+          mode: 'mask',
+        }),
+        generateIconcatCSSGroup(iconSet, groupedNames.background, {
+          ...options,
+          iconSelector,
+          mode: 'background',
+        }),
+      ].filter(Boolean).join('\n\n')
     })
     .filter(Boolean)
     .join('\n\n')
+}
+
+function groupNamesByDetectedCSSMode(
+  iconSet: ReturnType<typeof ensureLoadIconSet>,
+  names: string[],
+  options: StaticIconsOptions,
+) {
+  const groupedNames: Record<IconCSSMode, string[]> = {
+    background: [],
+    mask: [],
+  }
+
+  for (const name of names) {
+    const mode = detectIconCSSMode(iconSet, name, options) || 'background'
+
+    groupedNames[mode].push(name)
+  }
+
+  return groupedNames
+}
+
+function generateIconcatCSSGroup(
+  iconSet: ReturnType<typeof ensureLoadIconSet>,
+  names: string[],
+  options: StaticIconsOptions,
+) {
+  if (!names.length) {
+    return ''
+  }
+
+  return getIconsCSS(iconSet, names, options).trim()
+}
+
+function addIconSetMetadataToCatalog(
+  catalog: IconcatCatalog,
+  options: StaticIconsOptions,
+): IconcatCatalog {
+  const normalizedCatalog = normalizeIconcatCatalog(catalog)
+  const iconSets: Record<string, IconcatCatalogIconSetMetadata> = {
+    ...(normalizedCatalog.iconSets || {}),
+  }
+
+  for (const prefix of Object.keys(normalizedCatalog.icons)) {
+    const iconSet = ensureLoadIconSet(prefix, options)
+    const metadata = getIconSetMetadata(prefix, iconSet)
+    if (metadata) {
+      iconSets[prefix] = metadata
+    }
+  }
+
+  return normalizeIconcatCatalog({
+    ...normalizedCatalog,
+    iconSets: Object.keys(iconSets).length
+      ? normalizeCatalogIconSetMetadata(iconSets)
+      : undefined,
+  })
+}
+
+function getIconSetMetadata(
+  prefix: string,
+  iconSet: IconcatIconifyJSON,
+): IconcatCatalogIconSetMetadata | undefined {
+  const metadata = iconSet.__iconcat
+  const source = metadata?.source || 'local'
+
+  return {
+    count: Object.keys(iconSet.icons || {}).length,
+    icons: source === 'figma' || source === 'local'
+      ? {
+          height: iconSet.height,
+          icons: iconSet.icons,
+          prefix,
+          width: iconSet.width,
+        }
+      : undefined,
+    path: metadata?.path,
+    source,
+  }
+}
+
+async function writeCatalogIfNeeded(
+  result: IconcatCSSArtifactInput,
+  catalog: IconcatCatalog,
+) {
+  if (!result.cwd || !('output' in result) || typeof result.output !== 'string') {
+    return
+  }
+
+  await atomicWriteFile(
+    resolve(result.cwd, result.output),
+    `${JSON.stringify(catalog, null, 2)}\n`,
+  )
 }
 
 export function createIconcatCSSArtifact(
@@ -91,7 +208,9 @@ export function createIconcatCSSArtifact(
         return
       }
 
-      const css = generateIconcatCSS(result.catalog, options)
+      const catalog = addIconSetMetadataToCatalog(result.catalog, options)
+      await writeCatalogIfNeeded(result, catalog)
+      const css = generateIconcatCSS(catalog, options)
       const cwd = result.cwd || process.cwd()
       const hash = createHash('sha256')
         .update(css)
@@ -117,7 +236,7 @@ export function createIconcatCSSArtifact(
         }, null, 2)}\n`,
       )
       await writeCatalogIconPreview({
-        catalog: normalizeIconcatCatalog(result.catalog),
+        catalog,
         cwd,
         manifest,
         options,
@@ -154,7 +273,8 @@ async function writeGlobalCSSArtifact(
   const cwd = result.cwd || process.cwd()
   const manifestFile = resolve(cwd, manifest)
   const outputDirectory = dirname(resolve(cwd, output))
-  const catalog = normalizeIconcatCatalog(result.catalog)
+  const catalog = addIconSetMetadataToCatalog(result.catalog, options)
+  await writeCatalogIfNeeded(result, catalog)
   const files: Record<string, {
     file: string
     hash: string
@@ -246,7 +366,8 @@ async function writePageCSSArtifact(
   const cwd = result.cwd || process.cwd()
   const manifestFile = resolve(cwd, manifest)
   const outputDirectory = dirname(resolve(cwd, output))
-  const catalog = normalizeIconcatCatalog(result.catalog)
+  const catalog = addIconSetMetadataToCatalog(result.catalog, options)
+  await writeCatalogIfNeeded(result, catalog)
   const routes = getPageModeRoutes(catalog)
   const autoGlobalEntries = options.autoGlobalCommonNextAppLayouts === false
     ? new Set<string>()

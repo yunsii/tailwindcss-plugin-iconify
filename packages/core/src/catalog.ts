@@ -3,9 +3,26 @@ export interface IconcatCatalog {
   icons: IconcatCatalogIcons
   entries?: Record<string, IconcatEntryCatalog>
   diagnostics?: IconcatDiagnostic[]
+  iconSets?: Record<string, IconcatCatalogIconSetMetadata>
 }
 
 export type IconcatCatalogIcons = Record<string, string[]>
+
+export interface IconcatCatalogIconSetMetadata {
+  count?: number
+  icons?: {
+    height?: number
+    icons?: Record<string, {
+      body?: string
+      height?: number
+      width?: number
+    }>
+    prefix?: string
+    width?: number
+  }
+  path?: string
+  source?: 'figma' | 'iconify' | 'local'
+}
 
 export interface IconcatEntryCatalog {
   allowlistIcons?: IconcatCatalogIcons
@@ -41,6 +58,12 @@ export function normalizeIconcatCatalog(
     ...catalog,
     version: 1,
     icons: normalizeCatalogIcons(catalog.icons),
+    diagnostics: catalog.diagnostics?.length
+      ? [...catalog.diagnostics]
+      : undefined,
+    iconSets: catalog.iconSets
+      ? normalizeCatalogIconSetMetadata(catalog.iconSets)
+      : undefined,
     entries: catalog.entries
       ? Object.fromEntries(
           Object.entries(catalog.entries).map(([entryName, entry]) => [
@@ -62,6 +85,24 @@ export function normalizeIconcatCatalog(
         )
       : undefined,
   }
+}
+
+export function normalizeCatalogIconSetMetadata(
+  iconSets: Record<string, IconcatCatalogIconSetMetadata>,
+): Record<string, IconcatCatalogIconSetMetadata> {
+  return Object.fromEntries(
+    Object.entries(iconSets)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([prefix, metadata]) => [
+        prefix,
+        {
+          count: metadata.count,
+          icons: metadata.icons,
+          path: metadata.path,
+          source: metadata.source,
+        },
+      ]),
+  )
 }
 
 export function normalizeIconClassNames(

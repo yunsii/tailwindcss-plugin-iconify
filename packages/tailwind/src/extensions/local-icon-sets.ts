@@ -6,6 +6,9 @@ import type { IconifyJSON } from '@iconify/types'
 import { loadIconifyJsonPath, optimizeIconSet } from '../helpers/icon-set'
 
 import type { PreserveColorsFn } from '../helpers/icon-set'
+import type { IconcatIconifyJSON, IconcatIconSetMetadata } from '../loader'
+
+type IconcatLocalIconSetSource = Exclude<IconcatIconSetMetadata['source'], 'iconify'>
 
 export interface GetLocalIconSetsOptions {
   /**
@@ -26,12 +29,16 @@ export interface GetLocalIconSetsOptions {
       options?: Parameters<typeof importDirectorySync>[1]
       /** Custom colors should preserved, Do not transform to `currentColor` */
       preserveColors?: PreserveColorsFn
+      /** Explicit source metadata written to Iconcat catalog output. */
+      source?: IconcatLocalIconSetSource
     }
     | {
       /**
        * Importing Iconify icon set by `IconifyJSON`
        */
       iconifyJsonPath: string
+      /** Explicit source metadata written to Iconcat catalog output. */
+      source?: IconcatLocalIconSetSource
     }
   >
 }
@@ -52,7 +59,10 @@ export function getLocalIconSets(options: GetLocalIconSetsOptions) {
       if (iconSet) {
         return {
           ...prev,
-          [current]: iconSet.export(),
+          [current]: withIconcatIconSetMetadata(iconSet.export(), {
+            path: pathe.normalize(iconSetConfig.iconifyJsonPath),
+            source: iconSetConfig.source || 'local',
+          }),
         }
       }
       return prev
@@ -66,6 +76,10 @@ export function getLocalIconSets(options: GetLocalIconSetsOptions) {
       = typeof iconSetConfig === 'string'
         ? undefined
         : iconSetConfig.preserveColors
+    const source
+      = typeof iconSetConfig === 'string'
+        ? 'local'
+        : iconSetConfig.source || 'local'
 
     const customIconSet = importDirectorySync(pathe.normalize(_path), options)
 
@@ -75,7 +89,20 @@ export function getLocalIconSets(options: GetLocalIconSetsOptions) {
 
     return {
       ...prev,
-      [current]: customIconSet.export(),
+      [current]: withIconcatIconSetMetadata(customIconSet.export(), {
+        path: pathe.normalize(_path),
+        source,
+      }),
     }
   }, {} as Record<string, IconifyJSON>)
+}
+
+function withIconcatIconSetMetadata(
+  iconSet: IconifyJSON,
+  metadata: NonNullable<IconcatIconifyJSON['__iconcat']>,
+): IconcatIconifyJSON {
+  return {
+    ...iconSet,
+    __iconcat: metadata,
+  }
 }

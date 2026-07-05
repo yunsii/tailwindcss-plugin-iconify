@@ -408,19 +408,8 @@ function hasColorLockedPaint(svgContent: string) {
 
     return colorLocked
   } catch {
-    return hasColorLockedPaintFallback(svgContent)
+    return true
   }
-}
-
-function hasColorLockedPaintFallback(svgContent: string) {
-  const paintAttributePattern = /\b(?:fill|stroke)="([^"]+)"/gi
-  for (const match of svgContent.matchAll(paintAttributePattern)) {
-    const value = match[1].trim().toLowerCase()
-    if (value !== 'none' && value !== 'currentcolor') {
-      return true
-    }
-  }
-  return false
 }
 
 function writeTextIfChanged(path: string, content: string) {

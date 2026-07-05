@@ -1,3 +1,7 @@
+import { getIconsCSSData } from '@iconify/utils/lib/css/icons'
+
+import type { IconifyJSON } from '@iconify/types'
+
 import type {
   BrowserDirectoryHandle,
   CssArtifact,
@@ -199,17 +203,19 @@ export function inspectProjectFiles(name: string, files: ProjectFile[]): Project
     .filter(([path]) => path.endsWith('icons.json'))
     .map(([path, file]) => parseIconifyJson(path, file.text))
     .filter((surface): surface is IconSurface => Boolean(surface))
-  const catalogSurface = manifest
-    ? parseCatalogSurface(fileMap, manifest, artifacts)
-    : undefined
+  const catalogSurfaces = manifest
+    ? parseCatalogSurfaces(fileMap, manifest, artifacts)
+    : []
   const surfaces = [
-    ...(catalogSurface ? [catalogSurface] : []),
+    ...catalogSurfaces,
     ...jsonSurfaces,
   ]
   if (manifest) {
     applyAllowlistMetadata(surfaces, manifest)
   }
-  const iconCount = surfaces.reduce((sum, surface) => sum + surface.icons.length, 0)
+  const iconCount = surfaces
+    .filter((surface) => surface.scope === 'extracted')
+    .reduce((sum, surface) => sum + surface.icons.length, 0)
 
   if (!surfaces.length) {
     diagnostics.push({
@@ -218,9 +224,13 @@ export function inspectProjectFiles(name: string, files: ProjectFile[]): Project
     })
   }
 
+  const catalogDiagnostics = catalogEntry
+    ? parseCatalogDiagnostics(catalogEntry.text)
+    : []
+
   return {
     artifacts,
-    diagnostics,
+    diagnostics: [...diagnostics, ...catalogDiagnostics],
     filesRead: files.length,
     generateCommand,
     iconCount,
@@ -232,6 +242,13 @@ export function inspectProjectFiles(name: string, files: ProjectFile[]): Project
 }
 
 interface IconcatCatalogFile {
+  diagnostics?: Array<{
+    column?: number
+    file?: string
+    line?: number
+    message: string
+    severity: 'error' | 'warning'
+  }>
   entries?: Record<string, {
     allowlistIcons?: Record<string, string[]>
     classNames?: Record<string, string[]>
@@ -239,25 +256,62 @@ interface IconcatCatalogFile {
     priority?: boolean
     scope?: 'global' | 'page'
   }>
+  iconSets?: Record<string, {
+    count?: number
+    icons?: IconifyJson
+    path?: string
+    source?: 'figma' | 'iconify' | 'local'
+  }>
   icons?: Record<string, string[]>
   version?: number
 }
 
-function parseCatalogSurface(
+function parseCatalogDiagnostics(text: string): InspectorDiagnostic[] {
+  const catalog = parseJson<IconcatCatalogFile>(text)
+
+  return (catalog?.diagnostics || []).map((diagnostic) => {
+    const unknownIcon = /^Unknown icon "([^"]+)" was ignored\.$/.exec(diagnostic.message)?.[1]
+
+    return {
+      code: unknownIcon ? 'unknown-icon' : undefined,
+      column: diagnostic.column,
+      file: diagnostic.file,
+      icon: unknownIcon,
+      line: diagnostic.line,
+      message: [
+        diagnostic.message,
+        diagnostic.file ? `(${diagnostic.file}${formatDiagnosticLocation(diagnostic)})` : '',
+      ].filter(Boolean).join(' '),
+      severity: diagnostic.severity,
+    }
+  })
+}
+
+function formatDiagnosticLocation(diagnostic: { column?: number, line?: number }) {
+  if (diagnostic.line === undefined) {
+    return ''
+  }
+
+  return diagnostic.column === undefined
+    ? `:${diagnostic.line}`
+    : `:${diagnostic.line}:${diagnostic.column}`
+}
+
+function parseCatalogSurfaces(
   fileMap: Map<string, ProjectFile>,
   manifest: IconcatManifest,
   artifacts: CssArtifact[],
-): IconSurface | undefined {
+): IconSurface[] {
   const catalogEntry = findFirstFile(fileMap, (path) => path.endsWith('.iconcat/catalog.json'))
 
   if (!catalogEntry) {
-    return undefined
+    return []
   }
 
   const catalog = parseJson<IconcatCatalogFile>(catalogEntry.text)
 
   if (!catalog?.icons) {
-    return undefined
+    return []
   }
 
   const classNamesByIcon = new Map<string, Set<string>>()
@@ -303,9 +357,14 @@ function parseCatalogSurface(
   }
 
   const previews = createCssIconPreviewMap(artifacts)
-  const icons: InspectorIcon[] = []
+  const iconsBySurface = new Map<IconSurface['kind'], InspectorIcon[]>([
+    ['figma', []],
+    ['local', []],
+    ['third-party', []],
+  ])
 
   for (const [prefix, names] of Object.entries(catalog.icons)) {
+    const surfaceKind = getCatalogIconSurfaceKind(catalog, prefix)
     for (const name of names) {
       const iconKey = `${prefix}:${name}`
       const classes = [...(classNamesByIcon.get(iconKey) || [])]
@@ -313,7 +372,7 @@ function parseCatalogSurface(
       const copies = classes.length ? classes : [fallbackClass, `icon-${prefix}--${name}`]
       const preview = findCssIconPreview(previews, createIconPreviewClassCandidates(prefix, name, classes))
 
-      icons.push(createInspectorIcon({
+      iconsBySurface.get(surfaceKind)?.push(createInspectorIcon({
         allowlisted: deferredIcons.has(iconKey),
         colorMode: preview?.colorMode || 'unknown',
         copies,
@@ -324,23 +383,68 @@ function parseCatalogSurface(
         prefix,
         searchText: `${name} ${prefix}:${name} ${copies.join(' ')}`,
         source: catalogEntry.path,
+        svgImageValue: preview?.imageValue,
         svgImageUri: preview?.uri,
         usedClasses: classes,
       }))
     }
   }
 
-  if (!icons.length) {
-    return undefined
-  }
+  const surfaces = ([
+    ['figma', 'figma catalog'],
+    ['third-party', 'third-party catalog'],
+    ['local', 'local catalog'],
+  ] as const)
+    .map(([kind, title]) => ({
+      id: `${catalogEntry.path}:${kind}`,
+      icons: iconsBySurface.get(kind) || [],
+      kind,
+      path: catalogEntry.path,
+      scope: 'extracted' as const,
+      title,
+    }))
+    .filter((surface) => surface.icons.length)
 
-  return {
-    id: catalogEntry.path,
-    icons,
-    kind: 'extracted',
-    path: catalogEntry.path,
-    title: `${manifest.mode || 'generated'} catalog`,
+  return [
+    ...surfaces,
+    ...parseCatalogIconSetSurfaces(catalogEntry.path, catalog),
+  ]
+}
+
+function parseCatalogIconSetSurfaces(
+  catalogPath: string,
+  catalog: IconcatCatalogFile,
+): IconSurface[] {
+  return Object.entries(catalog.iconSets || {})
+    .map(([prefix, metadata]) => {
+      if ((metadata.source !== 'figma' && metadata.source !== 'local') || !metadata.icons) {
+        return undefined
+      }
+
+      return parseIconifyJson(
+        metadata.path || `${catalogPath}:${prefix}`,
+        JSON.stringify(metadata.icons),
+        {
+          kind: metadata.source,
+          scope: 'library',
+        },
+      )
+    })
+    .filter((surface): surface is IconSurface => Boolean(surface))
+}
+
+function getCatalogIconSurfaceKind(
+  catalog: IconcatCatalogFile,
+  prefix: string,
+): IconSurface['kind'] {
+  const source = catalog.iconSets?.[prefix]?.source
+  if (source === 'figma') {
+    return 'figma'
   }
+  if (source === 'iconify') {
+    return 'third-party'
+  }
+  return 'local'
 }
 
 function addMapSet(map: Map<string, Set<string>>, key: string, value: string) {
@@ -350,7 +454,7 @@ function addMapSet(map: Map<string, Set<string>>, key: string, value: string) {
 }
 
 function createCssIconPreviewMap(artifacts: CssArtifact[]) {
-  const previews = new Map<string, { colorMode: InspectorIcon['colorMode'], uri: string }>()
+  const previews = new Map<string, { colorMode: InspectorIcon['colorMode'], imageValue: string, uri: string }>()
 
   for (const artifact of artifacts) {
     if (!artifact.text) {
@@ -358,20 +462,19 @@ function createCssIconPreviewMap(artifacts: CssArtifact[]) {
     }
 
     for (const rule of extractCssRules(artifact.text)) {
-      const uri = extractCssImageUri(rule.body)
-      if (!uri) {
+      const imageValue = extractCssImageValue(rule.body)
+      if (!imageValue) {
         continue
       }
 
-      const colorMode = /(?:^|;)\s*--svg\s*:/i.test(rule.body)
-        || /(?:^|;)\s*background-color\s*:\s*currentColor\b/i.test(rule.body)
-        || /(?:^|;)\s*-?webkit-mask-image\s*:/i.test(rule.body)
-        || /(?:^|;)\s*mask-image\s*:/i.test(rule.body)
-        ? 'recolorable'
-        : 'fixed'
+      const colorMode = getCssIconColorMode(rule.body, imageValue)
 
       for (const selector of rule.selector.split(',')) {
-        previews.set(selector.trim(), { colorMode, uri })
+        previews.set(selector.trim(), {
+          colorMode,
+          imageValue,
+          uri: extractUriFromCssImageValue(imageValue) || imageValue,
+        })
       }
     }
   }
@@ -380,7 +483,7 @@ function createCssIconPreviewMap(artifacts: CssArtifact[]) {
 }
 
 function findCssIconPreview(
-  previews: Map<string, { colorMode: InspectorIcon['colorMode'], uri: string }>,
+  previews: Map<string, { colorMode: InspectorIcon['colorMode'], imageValue: string, uri: string }>,
   classNames: string[],
 ) {
   for (const className of classNames) {
@@ -392,6 +495,37 @@ function findCssIconPreview(
   }
 
   return undefined
+}
+
+function getCssIconColorMode(body: string, imageValue: string): InspectorIcon['colorMode'] {
+  if (/(?:^|;)\s*background-image\s*:/i.test(body)) {
+    return 'fixed'
+  }
+
+  return /(?:^|;)\s*background-color\s*:\s*currentColor\b/i.test(body)
+    || /(?:^|;)\s*-?webkit-mask-image\s*:/i.test(body)
+    || /(?:^|;)\s*mask-image\s*:/i.test(body)
+    || imageValue.includes('data:image/svg+xml')
+    ? 'recolorable'
+    : 'unknown'
+}
+
+function getIconifyJsonColorMode(iconSet: IconifyJSON, name: string): InspectorIcon['colorMode'] {
+  const cssData = getIconsCSSData(iconSet, [name])
+  const commonRules = cssData.common?.rules || cssData.css[0]?.rules
+  if (!commonRules) {
+    return 'unknown'
+  }
+
+  const body = Object.entries(commonRules)
+    .map(([key, value]) => `${key}: ${value};`)
+    .join(' ')
+  const imageValue = commonRules['background-image']
+    || commonRules['mask-image']
+    || commonRules['-webkit-mask-image']
+    || ''
+
+  return getCssIconColorMode(body, imageValue)
 }
 
 function createIconPreviewClassCandidates(prefix: string, name: string, classNames: string[]) {
@@ -443,7 +577,20 @@ function stripTailwindVariantPrefixes(className: string) {
   return lastSeparatorIndex === -1 ? className : className.slice(lastSeparatorIndex + 1)
 }
 
-function extractCssImageUri(body: string) {
+function extractCssImageValue(body: string) {
+  if (typeof document !== 'undefined') {
+    const declaration = document.createElement('div').style
+    declaration.cssText = body
+    const value = declaration.getPropertyValue('--svg')
+      || declaration.backgroundImage
+      || declaration.webkitMaskImage
+      || declaration.maskImage
+
+    if (value && value !== 'none') {
+      return value
+    }
+  }
+
   const propertyNames = ['--svg', 'background-image', '-webkit-mask-image', 'mask-image']
 
   for (const propertyName of propertyNames) {
@@ -463,177 +610,51 @@ function extractCssImageUri(body: string) {
       continue
     }
 
-    return body
+    const uri = body
       .slice(valueStart, urlEnd)
       .trim()
       .replace(/^['"]|['"]$/g, '')
+    return `url("${uri}")`
   }
 
   return undefined
 }
 
-function parsePreviewHtml(
-  path: string,
-  html: string,
-  mode: ProjectInspection['mode'] = 'unknown',
-): IconSurface | undefined {
-  if (typeof DOMParser === 'undefined') {
-    return parsePreviewHtmlFallback(path, html, mode)
-  }
-
-  const document = new DOMParser().parseFromString(html, 'text/html')
-  const iconSets = [...document.querySelectorAll<HTMLElement>('.icon-set')]
-  const icons: InspectorIcon[] = []
-
-  for (const iconSet of iconSets) {
-    const prefix = iconSet.dataset.prefix || iconSet.querySelector('h2')?.textContent?.trim()
-    if (!prefix) {
-      continue
-    }
-
-    for (const group of iconSet.querySelectorAll<HTMLElement>('.icon-group')) {
-      const label = group.querySelector('.group-heading')?.textContent?.toLowerCase() || ''
-      const colorMode = label.includes('fixed') ? 'fixed' : 'recolorable'
-
-      for (const card of group.querySelectorAll<HTMLElement>('.icon-card')) {
-        const name = card.dataset.name || ''
-        const svg = card.querySelector('.icon-preview svg')?.outerHTML
-        const copies = [...card.querySelectorAll<HTMLElement>('[data-copy]')]
-          .map((button) => button.dataset.copy)
-          .filter(isString)
-        const usedClasses = [...card.querySelectorAll('.used-row span')]
-          .map((node) => node.textContent?.trim())
-          .filter(isString)
-        const entries = (card.querySelector('.icon-meta')?.getAttribute('title') || '')
-          .split(',')
-          .map((entry) => entry.trim())
-          .filter(Boolean)
-        const pages = (card.dataset.pages || '')
-          .split(/\s+/)
-          .map((page) => page.trim())
-          .filter(Boolean)
-
-        if (!name) {
-          continue
-        }
-
-        icons.push(createInspectorIcon({
-          allowlisted: Boolean(card.querySelector('.badge')),
-          colorMode,
-          copies: copies.length ? copies : [`icon-[${prefix}--${name}]`, `icon-${prefix}--${name}`],
-          entries,
-          id: `${path}:${prefix}:${name}`,
-          name,
-          pages,
-          prefix,
-          searchText: card.dataset.search || `${prefix}:${name}`,
-          source: path,
-          svg,
-          usedClasses,
-        }))
-      }
-    }
-  }
-
-  if (!icons.length) {
-    return undefined
-  }
-
-  return {
-    id: path,
-    icons,
-    kind: path.includes('figma') ? 'figma' : 'extracted',
-    path,
-    title: mode === 'unknown' ? 'Icon preview' : `${mode} extracted preview`,
-  }
+function extractUriFromCssImageValue(value: string) {
+  const match = /^url\((.*)\)$/.exec(value.trim())
+  return match?.[1]?.trim().replace(/^['"]|['"]$/g, '')
 }
 
-function parsePreviewHtmlFallback(
+export function parseIconifyJson(
   path: string,
-  html: string,
-  mode: ProjectInspection['mode'],
+  text: string,
+  options: {
+    kind?: IconSurface['kind']
+    scope?: IconSurface['scope']
+  } = {},
 ): IconSurface | undefined {
-  const icons: InspectorIcon[] = []
-
-  for (const iconSetHtml of matchElementsByClass(html, 'section', 'icon-set')) {
-    const prefix = readAttribute(iconSetHtml.openTag, 'data-prefix')
-      || readTextContent(iconSetHtml.content, 'h2')
-    if (!prefix) {
-      continue
-    }
-
-    for (const groupHtml of matchElementsByClass(iconSetHtml.content, 'section', 'icon-group')) {
-      const label = readTextContent(groupHtml.content, 'h3')?.toLowerCase() || ''
-      const colorMode = label.includes('fixed') ? 'fixed' : 'recolorable'
-
-      for (const cardHtml of matchElementsByClass(groupHtml.content, 'article', 'icon-card')) {
-        const name = readAttribute(cardHtml.openTag, 'data-name') || ''
-        const svg = matchFirstElement(cardHtml.content, 'svg')?.full
-        const copies = matchElementsByAttribute(cardHtml.content, 'button', 'data-copy')
-          .map((button) => readAttribute(button.openTag, 'data-copy'))
-          .filter(isString)
-        const usedClasses = matchElements(cardHtml.content, 'span')
-          .map((span) => stripHtml(span.content).trim())
-          .filter(isString)
-        const entries = (matchElementsByClass(cardHtml.content, 'div', 'icon-meta')[0]
-          ? readAttribute(matchElementsByClass(cardHtml.content, 'div', 'icon-meta')[0]!.openTag, 'title')
-          : '')
-          ?.split(',')
-          .map((entry) => entry.trim())
-          .filter(Boolean) || []
-        const pages = (readAttribute(cardHtml.openTag, 'data-pages') || '')
-          .split(/\s+/)
-          .map((page) => page.trim())
-          .filter(Boolean)
-
-        if (!name) {
-          continue
-        }
-
-        icons.push(createInspectorIcon({
-          allowlisted: /class=["'][^"']*\bbadge\b/.test(cardHtml.content),
-          colorMode,
-          copies: copies.length ? copies : [`icon-[${prefix}--${name}]`, `icon-${prefix}--${name}`],
-          entries,
-          id: `${path}:${prefix}:${name}`,
-          name,
-          pages,
-          prefix,
-          searchText: readAttribute(cardHtml.openTag, 'data-search') || `${prefix}:${name}`,
-          source: path,
-          svg,
-          usedClasses,
-        }))
-      }
-    }
-  }
-
-  if (!icons.length) {
-    return undefined
-  }
-
-  return {
-    id: path,
-    icons,
-    kind: path.includes('figma') ? 'figma' : 'extracted',
-    path,
-    title: mode === 'unknown' ? 'Icon preview' : `${mode} extracted preview`,
-  }
-}
-
-export function parseIconifyJson(path: string, text: string): IconSurface | undefined {
   const iconSet = parseJson<IconifyJson>(text)
   if (!iconSet?.prefix || !iconSet.icons) {
     return undefined
   }
 
-  const prefix = iconSet.prefix
-  const icons = Object.entries(iconSet.icons).map(([name, icon]) => {
-    const body = icon.body || ''
-    const svg = createIconifySvg(iconSet, name)
+  const icons = Object.fromEntries(
+    Object.entries(iconSet.icons)
+      .filter((entry): entry is [string, { body: string, height?: number, width?: number }] => Boolean(entry[1].body)),
+  )
+  const normalizedIconSet: IconifyJSON = {
+    height: iconSet.height,
+    icons,
+    prefix: iconSet.prefix,
+    width: iconSet.width,
+  }
+  const prefix = normalizedIconSet.prefix
+  const inspectorIcons = Object.entries(normalizedIconSet.icons).map(([name, icon]) => {
+    const body = icon.body
+    const svg = createIconifySvg(normalizedIconSet, name)
     return createInspectorIcon({
       allowlisted: false,
-      colorMode: hasHardCodedColor(body) ? 'fixed' : 'recolorable',
+      colorMode: getIconifyJsonColorMode(normalizedIconSet, name),
       copies: [`icon-[${prefix}--${name}]`, `icon-${prefix}--${name}`],
       entries: [],
       id: `${path}:${prefix}:${name}`,
@@ -649,9 +670,10 @@ export function parseIconifyJson(path: string, text: string): IconSurface | unde
 
   return {
     id: path,
-    icons,
-    kind: path.includes('figma') ? 'figma' : 'local',
+    icons: inspectorIcons,
+    kind: options.kind || (path.includes('figma') ? 'figma' : 'local'),
     path,
+    scope: options.scope || 'library',
     title: prefix,
   }
 }
@@ -860,81 +882,6 @@ export function normalizePath(path: string) {
   return path.replaceAll('\\', '/').replace(/^\/+/, '')
 }
 
-function hasHardCodedColor(body: string) {
-  return /(?:fill|stroke|stop-color)="(?!none|currentColor)[^"]+"/i.test(body)
-    || /url\(#/i.test(body)
-}
-
-function isString(value: string | undefined): value is string {
-  return Boolean(value)
-}
-
-function matchElementsByClass(html: string, tag: string, className: string) {
-  return matchElements(html, tag)
-    .filter((element) =>
-      new RegExp(`\\b${escapeRegExp(className)}\\b`).test(readAttribute(element.openTag, 'class') || ''))
-}
-
-function matchElementsByAttribute(html: string, tag: string, attribute: string) {
-  return matchElements(html, tag)
-    .filter((element) => readAttribute(element.openTag, attribute) !== undefined)
-}
-
-function matchElements(html: string, tag: string) {
-  const elements: Array<{ content: string, full: string, openTag: string }> = []
-  const tagPattern = new RegExp(`<\\/?${tag}\\b[^>]*>`, 'gi')
-  let match = tagPattern.exec(html)
-
-  while (match) {
-    const openTag = match[0]
-    if (openTag.startsWith('</')) {
-      match = tagPattern.exec(html)
-      continue
-    }
-
-    const startIndex = match.index
-    let depth = 1
-    let closeMatch = tagPattern.exec(html)
-
-    while (closeMatch) {
-      const tagText = closeMatch[0]
-      depth += tagText.startsWith('</') ? -1 : 1
-      if (depth === 0) {
-        const full = html.slice(startIndex, tagPattern.lastIndex)
-        elements.push({
-          content: html.slice(startIndex + openTag.length, closeMatch.index),
-          full,
-          openTag,
-        })
-        break
-      }
-      closeMatch = tagPattern.exec(html)
-    }
-    match = tagPattern.exec(html)
-  }
-
-  return elements
-}
-
-function matchFirstElement(html: string, tag: string) {
-  return matchElements(html, tag)[0]
-}
-
-function readAttribute(tag: string, name: string) {
-  const escapedName = escapeRegExp(name)
-  const match = tag.match(new RegExp(`\\s${escapedName}=(["'])([\\s\\S]*?)\\1`, 'i'))
-  return match?.[2]
-}
-
-function readTextContent(html: string, tag: string) {
-  const element = matchFirstElement(html, tag)
-  return element ? stripHtml(element.content).trim() : undefined
-}
-
-function stripHtml(html: string) {
-  return html.replace(/<[^>]*>/g, '')
-}
-
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -943,9 +890,9 @@ function toSvgDataUri(svg: string) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
-export function createIconifySvg(iconSet: IconifyJson, name: string) {
-  const icon = iconSet.icons?.[name]
-  if (!icon?.body) {
+export function createIconifySvg(iconSet: IconifyJSON, name: string) {
+  const icon = iconSet.icons[name]
+  if (!icon) {
     return undefined
   }
 

@@ -18,6 +18,7 @@ import type {
   MainView,
   PageUsage,
 } from './types'
+import type { UnknownIconWarning } from './warnings'
 
 const CssEditor = dynamic(() => {
   return loadCssEditor()
@@ -137,7 +138,7 @@ function IconCardComponent({
   return (
     <button
       className={cn(
-        'relative grid min-h-16 min-w-0 cursor-pointer grid-cols-[48px_minmax(0,1fr)] items-center gap-3 overflow-hidden border-0 bg-transparent px-2 py-2 text-left font-inherit text-inherit hover:bg-primary/7',
+        'relative grid min-h-16 min-w-0 cursor-pointer grid-cols-[48px_minmax(0,1fr)] items-center gap-3 overflow-hidden border-0 bg-transparent px-2 py-2 text-left font-inherit text-inherit [contain-intrinsic-size:64px] [content-visibility:auto] hover:bg-primary/7',
         'max-mobile:min-h-14 max-mobile:grid-cols-[calc(var(--spacing)*11)_minmax(0,1fr)] max-mobile:gap-2 max-mobile:px-1 max-mobile:hover:bg-transparent max-mobile:active:bg-primary/10',
       )}
       data-color-mode={icon.colorMode}
@@ -162,14 +163,10 @@ const IconCard = memo(IconCardComponent)
 
 function IconGrid({
   icons,
-  onLoadMore,
   onSelect,
-  totalIcons,
 }: {
   icons: InspectorIcon[]
-  onLoadMore: () => void
   onSelect: (id: string) => void
-  totalIcons: number
 }) {
   if (!icons.length) {
     return (
@@ -180,7 +177,7 @@ function IconGrid({
     )
   }
 
-  const loadGroups = [
+  const cssSections = [
     {
       description: 'Icons included in the default CSS loaded for the current mode.',
       icons: icons.filter((icon) => !icon.deferred),
@@ -197,20 +194,20 @@ function IconGrid({
 
   return (
     <div className='grid min-h-0 content-start gap-4 overflow-auto pr-1 max-mobile:overflow-visible max-mobile:pr-0'>
-      {loadGroups.map((loadGroup) => (
-        <section className='grid min-w-0 gap-2.5 max-mobile:gap-1.5' data-load-mode={loadGroup.id} key={loadGroup.id}>
+      {cssSections.map((section) => (
+        <section className='grid min-w-0 gap-2.5 max-mobile:gap-1.5' data-css-section={section.id} key={section.id}>
           <header className='grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 border-b border-iconcat-line pb-2 max-mobile:pb-1.5'>
             <div>
-              <h3 className='m-0 text-[length:calc(var(--spacing)*3.75)] font-extrabold tracking-normal'>{loadGroup.title}</h3>
-              <span className='mt-0.5 block overflow-hidden text-ellipsis whitespace-nowrap text-sm text-muted-foreground max-mobile:hidden'>{loadGroup.description}</span>
+              <h3 className='m-0 text-[length:calc(var(--spacing)*3.75)] font-extrabold tracking-normal'>{section.title}</h3>
+              <span className='mt-0.5 block overflow-hidden text-ellipsis whitespace-nowrap text-sm text-muted-foreground max-mobile:hidden'>{section.description}</span>
             </div>
             <strong className='whitespace-nowrap text-sm text-muted-foreground'>
-              {loadGroup.icons.length}
+              {section.icons.length}
               {' icons'}
             </strong>
           </header>
-          {createColorGroups(loadGroup.icons).map((group) => (
-            <div className='grid gap-1.5' data-color-mode={group.id} key={`${loadGroup.id}:${group.id}`}>
+          {createColorGroups(section.icons).map((group) => (
+            <div className='grid gap-1.5' data-color-mode={group.id} key={`${section.id}:${group.id}`}>
               <div className='flex items-center justify-between gap-2 text-sm text-muted-foreground'>
                 <span>{group.title}</span>
                 <strong>{group.icons.length}</strong>
@@ -228,19 +225,120 @@ function IconGrid({
           ))}
         </section>
       ))}
-      {icons.length < totalIcons
-        ? (
-            <button className='grid min-h-22 cursor-pointer place-items-center gap-1 rounded-lg border border-dashed border-iconcat-line bg-transparent font-bold hover:border-primary/50 hover:text-primary' type='button' onClick={onLoadMore}>
-              Load more
-              <span className='text-xs text-muted-foreground'>
-                {icons.length}
-                {' / '}
-                {totalIcons}
-              </span>
-            </button>
-          )
-        : null}
     </div>
+  )
+}
+
+export function UnknownIconWarnings({
+  onSelectWarning,
+  selectedWarningIcon,
+  warnings,
+}: {
+  onSelectWarning: (value: string) => void
+  selectedWarningIcon?: string
+  warnings: UnknownIconWarning[]
+}) {
+  if (!warnings.length) {
+    return (
+      <div className='grid min-h-60 place-items-center gap-1 rounded-lg border border-iconcat-line bg-card/85 text-muted-foreground'>
+        <strong>No warnings.</strong>
+        <span>All generated icon references are previewable.</span>
+      </div>
+    )
+  }
+
+  const total = warnings.reduce((sum, warning) => sum + warning.count, 0)
+
+  return (
+    <section className='grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-2.5 overflow-hidden rounded-lg border border-iconcat-gold/55 bg-card/75 px-3.5 py-3'>
+      <header className='grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-iconcat-line pb-2'>
+        <div className='min-w-0'>
+          <h3 className='m-0 text-[length:calc(var(--spacing)*3.75)] font-extrabold tracking-normal'>Warnings</h3>
+          <p className='m-0 mt-0.5 text-sm text-muted-foreground'>
+            Unknown icons were referenced by source code but were not emitted into generated CSS.
+          </p>
+        </div>
+        <strong className='whitespace-nowrap text-sm text-muted-foreground'>
+          {warnings.length}
+          {' icons · '}
+          {total}
+          {' refs'}
+        </strong>
+      </header>
+      <div className='grid min-h-0 grid-cols-[repeat(auto-fill,minmax(calc(var(--spacing)*62),1fr))] content-start gap-2 overflow-y-auto overflow-x-hidden pr-1 max-mobile:grid-cols-1 max-mobile:overflow-visible max-mobile:pr-0'>
+        {warnings.map((warning) => (
+          <button
+            aria-pressed={selectedWarningIcon === warning.icon}
+            className='grid min-w-0 cursor-pointer gap-1 rounded-md border-0 bg-transparent px-2 py-2 text-left font-inherit text-inherit hover:bg-primary/7 aria-pressed:bg-primary/10'
+            key={warning.icon}
+            onClick={() => onSelectWarning(warning.icon)}
+            type='button'
+          >
+            <span className='grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2'>
+              <code className='overflow-hidden text-ellipsis whitespace-nowrap text-sm text-primary'>{warning.icon}</code>
+              <strong className='text-xs text-muted-foreground'>
+                {warning.count}
+                x
+              </strong>
+            </span>
+            <span className='overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground'>
+              {[...warning.files][0] || warning.locations[0]}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export function WarningDetail({
+  copiedValue,
+  onClose,
+  onCopy,
+  warning,
+}: {
+  copiedValue?: string
+  onClose?: () => void
+  onCopy: (value: string) => void
+  warning?: UnknownIconWarning
+}) {
+  if (!warning) {
+    return (
+      <section className={`${panelClass} min-h-65 content-center border-b border-iconcat-line pb-4 text-center last:border-b-0 last:pb-0`}>
+        <div className='grid size-18 place-items-center justify-self-center bg-transparent' aria-hidden='true'>
+          <span className='size-6.5 rounded-lg border-2 border-iconcat-gold/55' />
+        </div>
+        <h2 className='m-0 text-xl'>Select a warning</h2>
+        <p className='mx-auto max-w-65 text-muted-foreground leading-normal'>Choose a warning from the list to inspect the unresolved icon and source references.</p>
+      </section>
+    )
+  }
+
+  return (
+    <section className={`${panelClass} gap-3 border-b border-iconcat-line pb-4 last:border-b-0 last:pb-0 max-mobile:border-b-0 max-mobile:pb-0`}>
+      <div className='grid h-31 place-items-center border-b border-iconcat-line bg-transparent text-iconcat-gold max-mobile:h-19' aria-hidden='true'>
+        <span className='grid size-18 place-items-center rounded-lg border border-iconcat-gold/55 text-[length:calc(var(--spacing)*8)] font-extrabold max-mobile:size-12 max-mobile:text-xl'>!</span>
+      </div>
+      <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3'>
+        <div className='grid min-w-0 gap-0.5'>
+          <h2 className='m-0 overflow-hidden text-ellipsis whitespace-nowrap text-[length:calc(var(--spacing)*5.5)] max-mobile:text-[length:calc(var(--spacing)*4.75)]'>{warning.icon}</h2>
+          <span className='text-sm font-bold text-muted-foreground'>Unknown icon</span>
+        </div>
+        {onClose
+          ? (
+              <button className='hidden min-h-8.5 cursor-pointer items-center justify-center rounded-full border border-iconcat-line bg-card/85 px-3 text-sm font-bold text-primary max-mobile:inline-flex' type='button' onClick={onClose}>
+                Close
+              </button>
+            )
+          : null}
+      </div>
+      <button className='grid min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-0 border-b border-iconcat-line bg-transparent py-2 text-left font-inherit hover:text-primary max-mobile:min-h-12' type='button' onClick={() => onCopy(warning.icon)}>
+        <span>Copy icon name</span>
+        {copiedValue === warning.icon ? <strong className='text-xs text-primary'>Copied</strong> : null}
+      </button>
+      <DetailList label='References' values={[String(warning.count)]} />
+      <WarningLocationList values={warning.locations} />
+    </section>
   )
 }
 
@@ -381,8 +479,27 @@ function DetailList({ label, values }: { label: string, values: string[] }) {
   return (
     <div className='grid gap-2'>
       <span className='text-sm font-bold text-muted-foreground'>{label}</span>
-      <div className='flex flex-wrap gap-1.5'>
-        {values.map((value) => <code className='max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm text-primary' key={value}>{value}</code>)}
+      <div className='flex min-w-0 flex-wrap gap-1.5'>
+        {values.map((value) => <code className='min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm text-primary' key={value}>{value}</code>)}
+      </div>
+    </div>
+  )
+}
+
+function WarningLocationList({ values }: { values: string[] }) {
+  if (!values.length) {
+    return null
+  }
+
+  return (
+    <div className='grid min-w-0 gap-2'>
+      <span className='text-sm font-bold text-muted-foreground'>Source locations</span>
+      <div className='grid min-w-0 gap-1.5'>
+        {values.map((value) => (
+          <code className='min-w-0 rounded-md bg-muted/35 px-2 py-1.5 text-xs leading-relaxed wrap-anywhere text-primary' key={value}>
+            {value}
+          </code>
+        ))}
       </div>
     </div>
   )
@@ -554,6 +671,27 @@ function IconPreviewImage({
   icon: InspectorIcon
   sizeClassName: string
 }) {
+  if (icon.svgImageValue) {
+    if (icon.colorMode === 'recolorable') {
+      return (
+        <span
+          className={cn('inline-block bg-current', sizeClassName)}
+          style={{
+            WebkitMask: `${icon.svgImageValue} center / contain no-repeat`,
+            mask: `${icon.svgImageValue} center / contain no-repeat`,
+          }}
+        />
+      )
+    }
+
+    return (
+      <span
+        className={cn('inline-block bg-contain bg-center bg-no-repeat', sizeClassName)}
+        style={{ backgroundImage: icon.svgImageValue }}
+      />
+    )
+  }
+
   const imageUri = icon.svgImageUri || icon.svgDataUri
 
   if (!imageUri) {
