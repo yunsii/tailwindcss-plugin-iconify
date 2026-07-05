@@ -7,6 +7,7 @@ import { memo } from 'react'
 
 import { SegmentControlButton, SegmentGroup } from '../../components/ui'
 import { cn } from '../../lib/cn'
+import { formatBytes } from './format'
 
 import type {
   CssArtifact,
@@ -459,6 +460,8 @@ function ArtifactItem({
       <small className='text-muted-foreground'>
         {artifact.icons ?? 0}
         {' icons'}
+        {artifact.bytes !== undefined ? ` · ${formatBytes(artifact.bytes)}` : ''}
+        {artifact.gzipBytes !== undefined ? ` · gzip ${formatBytes(artifact.gzipBytes)}` : ''}
         {artifact.priority ? ' · priority' : ''}
         {artifact.deferred ? ' · deferred' : ''}
         {artifact.hash ? ` · ${artifact.hash}` : ''}
@@ -495,7 +498,17 @@ function CssPreview({
             )
           : null}
       </div>
-      <code className='overflow-hidden text-ellipsis whitespace-nowrap text-sm text-primary'>{artifact.file}</code>
+      <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2'>
+        <code className='overflow-hidden text-ellipsis whitespace-nowrap text-sm text-primary'>{artifact.file}</code>
+        {artifact.bytes !== undefined
+          ? (
+              <span className='whitespace-nowrap text-sm text-muted-foreground'>
+                {formatBytes(artifact.bytes)}
+                {artifact.gzipBytes !== undefined ? ` · gzip ${formatBytes(artifact.gzipBytes)}` : ''}
+              </span>
+            )
+          : null}
+      </div>
       {artifact.text
         ? <CssCodeViewer value={displayCss} />
         : <p className={mutedCopyClass}>Manifest references this CSS file, but the file was not found in the selected folder.</p>}

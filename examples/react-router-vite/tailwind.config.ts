@@ -1,6 +1,6 @@
 import process from 'node:process'
 
-import { icons } from '@iconcat/tailwind'
+import { icons } from '@iconcat/tailwind/plugin'
 
 import type { Config } from 'tailwindcss'
 

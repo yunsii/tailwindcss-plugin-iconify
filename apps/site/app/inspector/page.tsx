@@ -1,6 +1,8 @@
+import { Buffer } from 'node:buffer'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
+import { gzipSync } from 'node:zlib'
 
 import { HomeLayout } from 'fumadocs-ui/layouts/home'
 
@@ -60,18 +62,27 @@ async function readDemoFixtureMode(mode: 'global' | 'page'): Promise<ProjectFile
         || fileName === 'icons.html'
         || fileName.endsWith('.css'))
       .sort()
-      .map(async (fileName) => ({
-        path: `.iconcat/${fileName}`,
-        text: await readFile(join(directory, fileName), 'utf8'),
-      })),
+      .map(async (fileName) => createProjectFile(
+        `.iconcat/${fileName}`,
+        await readFile(join(directory, fileName), 'utf8'),
+      )),
   )
 
   return files
 }
 
 async function readDemoJsonFixture(path: string, fixturePath: string): Promise<ProjectFile> {
-  return {
+  return createProjectFile(
     path,
-    text: await readFile(join(process.cwd(), '../../fixtures/icon-preview-demo', fixturePath), 'utf8'),
+    await readFile(join(process.cwd(), '../../fixtures/icon-preview-demo', fixturePath), 'utf8'),
+  )
+}
+
+function createProjectFile(path: string, text: string): ProjectFile {
+  return {
+    gzipBytes: path.endsWith('.css') ? gzipSync(text).length : undefined,
+    path,
+    size: Buffer.byteLength(text),
+    text,
   }
 }

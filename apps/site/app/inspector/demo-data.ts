@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer'
+
 import { inspectProjectFiles } from './project-data'
 
 import type {
@@ -8,6 +10,11 @@ import type {
 const demoSharedFiles: ProjectFile[] = [
   {
     path: 'package.json',
+    size: Buffer.byteLength(JSON.stringify({
+      scripts: {
+        extract: 'iconcat extract',
+      },
+    }, null, 2)),
     text: JSON.stringify({
       scripts: {
         extract: 'iconcat extract',
@@ -16,6 +23,7 @@ const demoSharedFiles: ProjectFile[] = [
   },
   {
     path: 'iconcat.config.ts',
+    size: Buffer.byteLength('export default defineIconcatConfig({ entries: [{ name: "src/app/page.tsx", file: "src/app/page.tsx" }] })'),
     text: 'export default defineIconcatConfig({ entries: [{ name: "src/app/page.tsx", file: "src/app/page.tsx" }] })',
   },
 ]

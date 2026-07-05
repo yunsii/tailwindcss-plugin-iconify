@@ -11,7 +11,9 @@ export interface BrowserFileHandle {
 }
 
 export interface ProjectFile {
+  gzipBytes?: number
   path: string
+  size: number
   text: string
 }
 
@@ -21,8 +23,10 @@ export interface InspectorDiagnostic {
 }
 
 export interface CssArtifact {
+  bytes?: number
   deferred?: boolean
   file: string
+  gzipBytes?: number
   hash?: string
   href?: string
   icons?: number

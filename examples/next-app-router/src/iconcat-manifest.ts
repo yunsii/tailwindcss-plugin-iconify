@@ -8,16 +8,6 @@ import type { IconcatPageRoute } from '@iconcat/next'
 const isDevelopment = process.env.NODE_ENV !== 'production'
 export const iconcatManifest = process.env.ICONCAT_MANIFEST || '.iconcat/manifest.json'
 
-const demoIconClasses = [
-  'icon-[line-md--loading-loop]',
-  'icon-[mdi-light--calendar]',
-  'icon-[mdi-light--chart-line]',
-  'icon-[mdi-light--cog]',
-  'icon-[mdi-light--home]',
-  'icon-[mdi-light--folder]',
-  'icon-[mdi-light--view-dashboard]',
-]
-
 export function getIconcatCSSHref() {
   if (isDevelopment) {
     return undefined
@@ -65,10 +55,10 @@ export function getIconcatCSSLoading(productionLoading: string) {
     : productionLoading
 }
 
-export function getIconcatIconSources(pageIconClasses: string[]) {
+export function getIconcatIconSources(pageIconClasses: string[], devIconClasses = pageIconClasses) {
   return isDevelopment
     ? {
-        devIconClasses: demoIconClasses,
+        devIconClasses,
         globalIconClasses: [],
         pageIconClasses: [],
       }

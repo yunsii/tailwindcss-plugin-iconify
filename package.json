@@ -10,6 +10,7 @@
     "bench:extractor": "pnpm --filter @iconcat/extractor run bench",
     "bench:extractor:memory": "pnpm --filter @iconcat/extractor run bench:memory",
     "bench:extractor:persistent": "pnpm --filter @iconcat/extractor run bench:persistent",
+    "bench:iconcat-artifacts": "node scripts/bench-iconcat-artifacts.mjs",
     "dev": "pnpm --filter @iconcat/site run dev",
     "dev:iconcat": "node scripts/dev/start.mjs",
     "dev:page-mode": "node scripts/dev/page-mode-dev.mjs",

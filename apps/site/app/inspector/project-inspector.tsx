@@ -7,6 +7,7 @@ import {
   PrimaryButton,
 } from '../../components/ui'
 import { cn } from '../../lib/cn'
+import { formatBytes } from './format'
 import {
   ArtifactExplorer,
   Diagnostics,
@@ -133,6 +134,14 @@ export function ProjectInspector({
     fixed: allIcons.filter((icon) => icon.colorMode === 'fixed').length,
     recolorable: allIcons.filter((icon) => icon.colorMode === 'recolorable').length,
   }), [allIcons])
+  const cssStats = useMemo(() => {
+    const artifacts = dedupeArtifacts(inspection.artifacts)
+    return {
+      bytes: sumDefined(artifacts.map((artifact) => artifact.bytes)),
+      files: artifacts.length,
+      gzipBytes: sumDefined(artifacts.map((artifact) => artifact.gzipBytes)),
+    }
+  }, [inspection.artifacts])
 
   function resetDisplayLimit() {
     setDisplayLimit(INITIAL_RENDER_LIMIT)
@@ -308,11 +317,14 @@ export function ProjectInspector({
           ? <div className='rounded-lg border border-red-600/45 bg-card/85 px-3.5 py-3'>{error}</div>
           : null}
 
-        <section className='grid grid-cols-[minmax(calc(var(--spacing)*45),1.2fr)_repeat(6,minmax(calc(var(--spacing)*26),0.72fr))] border-b border-iconcat-line pb-3.5 max-tablet:grid-cols-3 max-mobile:-mx-3 max-mobile:flex max-mobile:snap-x max-mobile:gap-2 max-mobile:overflow-x-auto max-mobile:px-3 max-mobile:pb-3' aria-label='Project summary'>
+        <section className='grid grid-cols-[minmax(calc(var(--spacing)*45),1.2fr)_repeat(8,minmax(calc(var(--spacing)*24),0.72fr))] border-b border-iconcat-line pb-3.5 max-tablet:grid-cols-3 max-mobile:-mx-3 max-mobile:flex max-mobile:snap-x max-mobile:gap-2 max-mobile:overflow-x-auto max-mobile:px-3 max-mobile:pb-3' aria-label='Project summary'>
           <SummaryMetric label='Project' value={inspection.name} />
           <SummaryMetric label='Mode' value={inspection.mode} />
           <SummaryMetric label='Icons' value={`${visibleIcons.length}/${inspection.iconCount}`} />
           <SummaryMetric label='Files read' value={String(inspection.filesRead)} />
+          <SummaryMetric label='CSS files' value={String(cssStats.files)} />
+          <SummaryMetric label='CSS size' value={cssStats.bytes === undefined ? '-' : formatBytes(cssStats.bytes)} />
+          <SummaryMetric label='Gzip size' value={cssStats.gzipBytes === undefined ? '-' : formatBytes(cssStats.gzipBytes)} />
           <SummaryMetric label='Recolorable' value={String(iconStats.recolorable)} />
           <SummaryMetric label='Fixed colors' value={String(iconStats.fixed)} />
           <SummaryMetric label='Allowlisted' value={String(iconStats.allowlisted)} />
@@ -445,4 +457,23 @@ export function ProjectInspector({
       </section>
     </main>
   )
+}
+
+function dedupeArtifacts(artifacts: CssArtifact[]) {
+  const seen = new Set<string>()
+  return artifacts.filter((artifact) => {
+    if (seen.has(artifact.file)) {
+      return false
+    }
+    seen.add(artifact.file)
+    return true
+  })
+}
+
+function sumDefined(values: Array<number | undefined>) {
+  if (values.includes(undefined)) {
+    return undefined
+  }
+
+  return (values as number[]).reduce((sum, value) => sum + value, 0)
 }

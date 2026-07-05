@@ -54,6 +54,47 @@ updates the changed module code, refreshes the Merkle hashes, and reuses the
 bundle graph. If an import graph change is not represented by the cached graph,
 the next bundler miss refreshes the graph.
 
+## Artifact Output Benchmark
+
+Run:
+
+```bash
+pnpm run build:packages
+pnpm run bench:iconcat-artifacts
+```
+
+This benchmark runs the current Iconcat CLI against real repository projects
+instead of synthetic extractor fixtures:
+
+- `site dogfood`: the documentation site using its own generated Iconcat CSS.
+- `next app router / global`: the App Router example in global artifact mode.
+- `next app router / page`: the same App Router example in page artifact mode.
+
+The script warms each target once, then runs five measured extractions. It reads
+the generated `catalog.json` and `manifest.json` to report catalog entries,
+catalog-visible modules, icon count, warning count, CSS file count, and total
+CSS bytes before and after gzip. This keeps the benchmark aligned with the
+actual artifact handoff rather than CLI log formatting.
+
+Example local result from this repository on July 5, 2026:
+
+- Node.js `v22.22.2`
+- pnpm `10.13.1`
+- Linux `6.18.33.1-microsoft-standard-WSL2`
+- CPU: Intel Core i7-12700KF, 10 cores / 20 threads
+
+| Target          | Mode   | Entries | Catalog modules | Icons | Warnings | CSS files | CSS bytes | Gzip bytes |     Median |        Min |        Max |
+| --------------- | ------ | ------: | --------------: | ----: | -------: | --------: | --------: | ---------: | ---------: | ---------: | ---------: |
+| site dogfood    | global |      13 |              13 |    23 |        0 |         1 |    24,235 |      3,678 | 1,012.15ms | 1,004.58ms | 1,034.48ms |
+| next app router | global |      15 |              15 |     7 |        0 |         2 |     4,527 |      1,676 |   783.97ms |   779.98ms |   784.34ms |
+| next app router | page   |      15 |              15 |     7 |        0 |         3 |     4,761 |      1,964 |   784.57ms |   761.64ms |   967.35ms |
+
+The App Router global result writes two CSS files because allowlisted icons are
+emitted as a separate on-demand file. The page result writes three CSS files:
+global priority CSS, route CSS for the reports segment, and the same on-demand
+allowlist CSS. These numbers are a better signal for framework loading behavior
+than extractor-only timings.
+
 ## Entry Graph Benchmark
 
 Run:
@@ -88,14 +129,14 @@ The output is Vitest/tinybench benchmark output:
 - `hz`, `mean`, and `samples`: tinybench statistics for each bundler and
   scenario.
 
-Example local result from this repository on June 27, 2026:
+Example local result from this repository on July 5, 2026:
 
 | Scenario      | esbuild cold | esbuild warm-cache | Rolldown cold | Rolldown warm-cache |
 | ------------- | -----------: | -----------------: | ------------: | ------------------: |
-| small         |      27.43ms |            12.98ms |       27.19ms |             11.20ms |
-| medium        |     158.85ms |           116.02ms |      180.70ms |            129.71ms |
-| large         |     655.47ms |           602.99ms |      580.75ms |            456.98ms |
-| x-large-pages |        1.75s |           765.17ms |         1.84s |            821.43ms |
+| small         |      18.73ms |            10.80ms |       34.65ms |             10.49ms |
+| medium        |     133.22ms |            94.89ms |      152.71ms |             91.57ms |
+| large         |     497.80ms |           365.14ms |      508.51ms |            377.83ms |
+| x-large-pages |        1.36s |           592.46ms |         1.68s |            617.16ms |
 
 ## Persistent Cache Benchmark
 
@@ -115,20 +156,20 @@ The persistent benchmark uses the `x-large-pages` scenario and compares:
 - `persistent-leaf-change`: one leaf module changes its icon string without
   changing imports.
 
-Example local result from this repository on June 27, 2026:
+Example local result from this repository on July 5, 2026:
 
 | Bundler  |                    Mode | Duration | Bundle Hits | Bundle Misses | File Hash Hits | File Hash Misses | Module Hits | Modules |
 | -------- | ----------------------: | -------: | ----------: | ------------: | -------------: | ---------------: | ----------: | ------: |
-| esbuild  |                    cold |    2.45s |           - |             - |              - |                - |           - |    6240 |
-| esbuild  |             memory-warm | 952.26ms |           - |             - |              - |                - |           - |    6240 |
-| esbuild  |         persistent-warm | 677.99ms |           1 |             0 |           6240 |                0 |        6240 |    6240 |
-| esbuild  | persistent-same-content | 716.52ms |           1 |             0 |           6239 |                1 |        6240 |    6240 |
-| esbuild  |  persistent-leaf-change | 658.94ms |           1 |             0 |           6239 |                1 |        6239 |    6240 |
-| rolldown |                    cold |    2.55s |           - |             - |              - |                - |           - |    6240 |
-| rolldown |             memory-warm | 974.91ms |           - |             - |              - |                - |           - |    6240 |
-| rolldown |         persistent-warm | 624.22ms |           1 |             0 |           6240 |                0 |        6240 |    6240 |
-| rolldown | persistent-same-content | 641.44ms |           1 |             0 |           6239 |                1 |        6240 |    6240 |
-| rolldown |  persistent-leaf-change | 647.24ms |           1 |             0 |           6239 |                1 |        6239 |    6240 |
+| esbuild  |                    cold |    1.39s |           - |             - |              - |                - |           - |    6240 |
+| esbuild  |             memory-warm | 550.99ms |           - |             - |              - |                - |           - |    6240 |
+| esbuild  |         persistent-warm | 300.07ms |           1 |             0 |           6240 |                0 |        6240 |    6240 |
+| esbuild  | persistent-same-content | 283.86ms |           1 |             0 |           6239 |                1 |        6240 |    6240 |
+| esbuild  |  persistent-leaf-change | 443.45ms |           1 |             0 |           6239 |                1 |        6239 |    6240 |
+| rolldown |                    cold |    1.60s |           - |             - |              - |                - |           - |    6240 |
+| rolldown |             memory-warm | 563.16ms |           - |             - |              - |                - |           - |    6240 |
+| rolldown |         persistent-warm | 494.55ms |           1 |             0 |           6240 |                0 |        6240 |    6240 |
+| rolldown | persistent-same-content | 300.55ms |           1 |             0 |           6239 |                1 |        6240 |    6240 |
+| rolldown |  persistent-leaf-change | 404.36ms |           1 |             0 |           6239 |                1 |        6239 |    6240 |
 
 ## Memory Benchmark
 
@@ -148,18 +189,18 @@ The memory script uses the `x-large-pages` scenario and runs Node with
   cache, including cached bundle source text and serialized module icon results.
   This is the stable number to compare when changing cache design.
 
-Example local result from this repository on June 27, 2026:
+Example local result from this repository on July 5, 2026:
 
-| Bundler  |            Mode | Heap Delta |   RSS Delta | Cache Payload | Modules |
-| -------- | --------------: | ---------: | ----------: | ------------: | ------: |
-| esbuild  |            cold |   5.16 MiB |  115.88 MiB |      0.00 MiB |    6240 |
-| esbuild  |     cache-prime |  15.23 MiB |   13.61 MiB |      5.45 MiB |    6240 |
-| esbuild  |      warm-cache |   0.21 MiB |    1.25 MiB |      5.45 MiB |    6240 |
-| esbuild  | persistent-warm |   0.38 MiB |    0.36 MiB |      5.45 MiB |    6240 |
-| rolldown |            cold |   7.54 MiB |  918.27 MiB |      0.00 MiB |    6240 |
-| rolldown |     cache-prime |  15.35 MiB |   73.19 MiB |      5.45 MiB |    6240 |
-| rolldown |      warm-cache |   0.19 MiB | -197.07 MiB |      5.45 MiB |    6240 |
-| rolldown | persistent-warm |   0.18 MiB |    0.10 MiB |      5.45 MiB |    6240 |
+| Bundler  |            Mode | Heap Delta |  RSS Delta | Cache Payload | Modules |
+| -------- | --------------: | ---------: | ---------: | ------------: | ------: |
+| esbuild  |            cold |   6.23 MiB | 114.23 MiB |      0.00 MiB |    6240 |
+| esbuild  |     cache-prime |  17.26 MiB |   8.71 MiB |      5.66 MiB |    6240 |
+| esbuild  |      warm-cache |  -0.00 MiB |   0.84 MiB |      5.66 MiB |    6240 |
+| esbuild  | persistent-warm |   0.28 MiB |   0.23 MiB |      5.66 MiB |    6240 |
+| rolldown |            cold |   8.32 MiB | 993.06 MiB |      0.00 MiB |    6240 |
+| rolldown |     cache-prime |  16.29 MiB |  81.34 MiB |      5.66 MiB |    6240 |
+| rolldown |      warm-cache |  -0.07 MiB |   3.89 MiB |      5.66 MiB |    6240 |
+| rolldown | persistent-warm |   0.29 MiB |   0.29 MiB |      5.66 MiB |    6240 |
 
 ## Notes
 

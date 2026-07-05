@@ -59,9 +59,12 @@ async function walkDirectory(
       continue
     }
 
+    const text = await file.text()
     files.push({
+      gzipBytes: path.endsWith('.css') ? await gzipTextSize(text) : undefined,
       path,
-      text: await file.text(),
+      size: file.size,
+      text,
     })
 
     if (files.length >= MAX_READ_FILES) {
@@ -81,8 +84,21 @@ function shouldReadProjectFile(path: string) {
     || normalized.endsWith('tailwind.config.js')
 }
 
+async function gzipTextSize(text: string) {
+  if (typeof CompressionStream === 'undefined') {
+    return undefined
+  }
+
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))
+  const buffer = await new Response(stream).arrayBuffer()
+  return buffer.byteLength
+}
+
 export function inspectProjectFiles(name: string, files: ProjectFile[]): ProjectInspection {
-  const fileMap = new Map(files.map((file) => [normalizePath(file.path), file.text]))
+  const fileMap = new Map(files.map((file) => [normalizePath(file.path), {
+    ...file,
+    path: normalizePath(file.path),
+  }]))
   const manifestEntry = findFirstFile(fileMap, (path) => path.endsWith('.iconcat/manifest.json'))
   const manifest = manifestEntry ? parseJson<IconcatManifest>(manifestEntry.text) : undefined
   const diagnostics: InspectorDiagnostic[] = []
@@ -117,11 +133,11 @@ export function inspectProjectFiles(name: string, files: ProjectFile[]): Project
     : []
   const previewSurfaces = [...fileMap.entries()]
     .filter(([path]) => path.endsWith('icons.html'))
-    .map(([path, text]) => parsePreviewHtml(path, text, manifest?.mode))
+    .map(([path, file]) => parsePreviewHtml(path, file.text, manifest?.mode))
     .filter((surface): surface is IconSurface => Boolean(surface))
   const jsonSurfaces = [...fileMap.entries()]
     .filter(([path]) => path.endsWith('icons.json'))
-    .map(([path, text]) => parseIconifyJson(path, text))
+    .map(([path, file]) => parseIconifyJson(path, file.text))
     .filter((surface): surface is IconSurface => Boolean(surface))
   const surfaces = [...previewSurfaces, ...jsonSurfaces]
   if (manifest) {
@@ -336,7 +352,7 @@ export function parseIconifyJson(path: string, text: string): IconSurface | unde
 function readManifestArtifacts(
   manifest: IconcatManifest,
   manifestDirectory: string,
-  fileMap: Map<string, string>,
+  fileMap: Map<string, ProjectFile>,
 ): CssArtifact[] {
   const artifacts: CssArtifact[] = []
 
@@ -419,17 +435,20 @@ function readCssArtifact(
   fileName: string,
   metadata: ManifestFile,
   manifestDirectory: string,
-  fileMap: Map<string, string>,
+  fileMap: Map<string, ProjectFile>,
 ): CssArtifact {
   const file = normalizePath(`${manifestDirectory}/${fileName}`)
+  const projectFile = fileMap.get(file)
   return {
+    bytes: projectFile?.size,
     file,
+    gzipBytes: projectFile?.gzipBytes,
     hash: metadata.hash,
     href: metadata.href,
     icons: metadata.icons,
     label,
     priority: metadata.priority,
-    text: fileMap.get(file),
+    text: projectFile?.text,
   }
 }
 
@@ -496,8 +515,8 @@ function routeForEntry(manifest: IconcatManifest, entry: string) {
     .find(([, pageEntry]) => pageEntry === entry)?.[0] || entry
 }
 
-function detectGenerateCommand(fileMap: Map<string, string>) {
-  const packageJson = parseJson<{ scripts?: Record<string, string> }>(fileMap.get('package.json') || '')
+function detectGenerateCommand(fileMap: Map<string, ProjectFile>) {
+  const packageJson = parseJson<{ scripts?: Record<string, string> }>(fileMap.get('package.json')?.text || '')
   const scripts = packageJson?.scripts || {}
   const scriptName = Object.keys(scripts)
     .find((name) => name === 'extract' || name.includes('iconcat'))
@@ -514,12 +533,12 @@ export function parseJson<T>(text: string): T | undefined {
 }
 
 function findFirstFile(
-  fileMap: Map<string, string>,
+  fileMap: Map<string, ProjectFile>,
   predicate: (path: string) => boolean,
 ) {
-  for (const [path, text] of fileMap) {
+  for (const [path, file] of fileMap) {
     if (predicate(path)) {
-      return { path, text }
+      return file
     }
   }
   return undefined
