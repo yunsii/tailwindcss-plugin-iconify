@@ -2,6 +2,8 @@ export interface BrowserDirectoryHandle {
   entries: () => AsyncIterableIterator<[string, BrowserFileHandle | BrowserDirectoryHandle]>
   kind: 'directory'
   name: string
+  queryPermission?: (descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>
+  requestPermission?: (descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>
 }
 
 export interface BrowserFileHandle {

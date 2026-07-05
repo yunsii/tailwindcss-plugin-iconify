@@ -1,12 +1,24 @@
 'use client'
 
-import { startTransition, useCallback, useDeferredValue, useMemo, useState } from 'react'
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from 'fumadocs-ui/components/ui/popover'
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 
 import {
   Eyebrow,
   PrimaryButton,
 } from '../../components/ui'
 import { cn } from '../../lib/cn'
+import { preloadCssPreview } from './css-preview-loader'
+import {
+  hasDirectoryReadPermission,
+  loadCachedDirectoryHandle,
+  storeCachedDirectoryHandle,
+} from './directory-cache'
 import { formatBytes } from './format'
 import {
   ArtifactExplorer,
@@ -34,6 +46,14 @@ import type {
 
 const INITIAL_RENDER_LIMIT = 160
 const RENDER_LIMIT_STEP = 160
+let hasCheckedCachedSource = false
+let cachedInspectorState: InspectorInitialState | undefined
+
+interface InspectorInitialState {
+  activeSourceId: string
+  error?: string
+  sources: InspectorSource[]
+}
 
 function cssViewLabel(activePage: { route: string } | undefined, artifact: CssArtifact | undefined) {
   if (activePage) {
@@ -48,8 +68,111 @@ export function ProjectInspector({
 }: {
   initialSources: InspectorSource[]
 }) {
+  const [initialState, setInitialState] = useState<InspectorInitialState>(() => cachedInspectorState || ({
+    activeSourceId: 'demo-page',
+    sources: initialSources,
+  }))
+  const [restoreStatus, setRestoreStatus] = useState<'checking' | 'done'>(() => hasCheckedCachedSource ? 'done' : 'checking')
+
+  useEffect(() => {
+    if (hasCheckedCachedSource) {
+      return
+    }
+
+    let cancelled = false
+
+    async function restoreCachedSource() {
+      const directory = await loadCachedDirectoryHandle()
+
+      if (!directory || cancelled) {
+        if (!cancelled) {
+          hasCheckedCachedSource = true
+          cachedInspectorState = {
+            activeSourceId: 'demo-page',
+            sources: initialSources,
+          }
+          setRestoreStatus('done')
+        }
+        return
+      }
+
+      if (!await hasDirectoryReadPermission(directory)) {
+        hasCheckedCachedSource = true
+        const nextState = {
+          activeSourceId: 'demo-page',
+          sources: initialSources,
+          error: `Recent folder "${directory.name}" is saved, but the browser needs permission again. Use Import folder to restore it.`,
+        }
+        cachedInspectorState = nextState
+        setInitialState(nextState)
+        setRestoreStatus('done')
+        return
+      }
+
+      try {
+        const files = await readDirectoryFiles(directory)
+        const nextSource = createDirectorySource(directory, files)
+
+        if (cancelled) {
+          return
+        }
+
+        hasCheckedCachedSource = true
+        const nextState = {
+          activeSourceId: nextSource.id,
+          sources: upsertDirectorySource(initialSources, nextSource),
+        }
+        cachedInspectorState = nextState
+        setInitialState(nextState)
+      } catch (cause) {
+        if (!cancelled) {
+          hasCheckedCachedSource = true
+          const error = cause instanceof Error ? cause.message : 'Could not restore the recent project folder.'
+          cachedInspectorState = {
+            activeSourceId: 'demo-page',
+            error,
+            sources: initialSources,
+          }
+          setInitialState(cachedInspectorState)
+        }
+      } finally {
+        if (!cancelled) {
+          setRestoreStatus('done')
+        }
+      }
+    }
+
+    restoreCachedSource()
+
+    return () => {
+      cancelled = true
+    }
+  }, [initialSources])
+
+  if (restoreStatus === 'checking') {
+    return <InspectorSkeleton />
+  }
+
+  return (
+    <ProjectInspectorWorkspace
+      initialActiveSourceId={initialState.activeSourceId}
+      initialError={initialState.error}
+      initialSources={initialState.sources}
+    />
+  )
+}
+
+function ProjectInspectorWorkspace({
+  initialActiveSourceId,
+  initialError,
+  initialSources,
+}: {
+  initialActiveSourceId: string
+  initialError?: string
+  initialSources: InspectorSource[]
+}) {
   const [sources, setSources] = useState<InspectorSource[]>(initialSources)
-  const [activeSourceId, setActiveSourceId] = useState('demo-page')
+  const [activeSourceId, setActiveSourceId] = useState(initialActiveSourceId)
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
   const [activeKind, setActiveKind] = useState('all')
@@ -61,7 +184,7 @@ export function ProjectInspector({
   const [mainView, setMainView] = useState<MainView>('icons')
   const [copiedValue, setCopiedValue] = useState<string>()
   const [displayLimit, setDisplayLimit] = useState(INITIAL_RENDER_LIMIT)
-  const [error, setError] = useState<string>()
+  const [error, setError] = useState<string | undefined>(initialError)
   const deferredQuery = useDeferredValue(query)
   const activeSource = sources.find((source) => source.id === activeSourceId) || sources[0]
   const inspection = activeSource.inspection
@@ -143,6 +266,28 @@ export function ProjectInspector({
     }
   }, [inspection.artifacts])
 
+  useEffect(() => {
+    if (!inspection.artifacts.some((artifact) => artifact.text)) {
+      return
+    }
+
+    const preload = () => preloadCssPreview()
+    const idleScheduler = window as typeof window & {
+      cancelIdleCallback?: (handle: number) => void
+      requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number
+    }
+
+    if (idleScheduler.requestIdleCallback && idleScheduler.cancelIdleCallback) {
+      const idleId = idleScheduler.requestIdleCallback(preload, { timeout: 2000 })
+
+      return () => idleScheduler.cancelIdleCallback?.(idleId)
+    }
+
+    const timeoutId = window.setTimeout(preload, 250)
+
+    return () => window.clearTimeout(timeoutId)
+  }, [inspection.artifacts])
+
   function resetDisplayLimit() {
     setDisplayLimit(INITIAL_RENDER_LIMIT)
   }
@@ -200,17 +345,19 @@ export function ProjectInspector({
       }).showDirectoryPicker
       const directory = await picker()
       const files = await readDirectoryFiles(directory)
-      const nextInspection = inspectProjectFiles(directory.name, files)
-      const nextSource: InspectorSource = {
-        id: `folder:${directory.name}:${Date.now()}`,
-        inspection: nextInspection,
-        title: directory.name,
-      }
+      await storeCachedDirectoryHandle(directory)
+      const nextSource = createDirectorySource(directory, files)
       startTransition(() => {
-        setSources((current) => [
-          ...current.filter((source) => source.title !== directory.name || !source.id.startsWith('folder:')),
-          nextSource,
-        ])
+        setSources((current) => {
+          const nextSources = upsertDirectorySource(current, nextSource)
+
+          cachedInspectorState = {
+            activeSourceId: nextSource.id,
+            sources: nextSources,
+          }
+
+          return nextSources
+        })
         setActiveSourceId(nextSource.id)
         resetInspectorState()
       })
@@ -239,6 +386,10 @@ export function ProjectInspector({
   function selectSource(sourceId: string) {
     setError(undefined)
     startTransition(() => {
+      cachedInspectorState = {
+        activeSourceId: sourceId,
+        sources,
+      }
       setActiveSourceId(sourceId)
       resetInspectorState()
     })
@@ -290,23 +441,11 @@ export function ProjectInspector({
             />
           </div>
           <div className='flex flex-wrap justify-end gap-2.5 max-tablet:w-full max-mobile:grid max-mobile:grid-cols-[minmax(0,1fr)_auto] max-mobile:gap-2'>
-            <label className='inline-grid min-h-10.5 grid-cols-[auto_minmax(calc(var(--spacing)*37.5),calc(var(--spacing)*55))] items-center gap-2 rounded-lg border border-iconcat-line bg-card/75 px-3 py-0 max-tablet:w-full max-tablet:grid-cols-[auto_minmax(0,1fr)] max-mobile:min-h-11 max-mobile:px-3'>
-              <span className='text-sm font-semibold text-muted-foreground'>Source</span>
-              <select
-                aria-label='Project source'
-                className='min-w-0 border-0 bg-transparent font-bold text-foreground outline-0 max-mobile:text-[length:calc(var(--spacing)*3.75)]'
-                id='inspector-source'
-                name='inspector-source'
-                onChange={(event) => selectSource(event.target.value)}
-                value={activeSourceId}
-              >
-                {sources.map((source) => (
-                  <option key={source.id} value={source.id}>
-                    {source.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SourceSelector
+              activeSourceId={activeSourceId}
+              onSelect={selectSource}
+              sources={sources}
+            />
             <PrimaryButton className='max-mobile:min-h-11 max-mobile:px-3 max-mobile:whitespace-nowrap' type='button' onClick={chooseFolder} disabled={loading}>
               {loading ? 'Importing...' : 'Import folder'}
             </PrimaryButton>
@@ -456,6 +595,108 @@ export function ProjectInspector({
         </section>
       </section>
     </main>
+  )
+}
+
+function InspectorSkeleton() {
+  return (
+    <main className='mx-auto grid h-[calc(100dvh-(var(--spacing)*14))] min-h-0 w-full max-w-[calc(var(--spacing)*350)] p-4.5 text-[length:calc(var(--spacing)*3.75)] leading-normal max-mobile:h-auto max-mobile:min-h-[calc(100dvh-(var(--spacing)*14))] max-mobile:px-3 max-mobile:pt-3.5 max-mobile:pb-24'>
+      <section className='grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-3.5 max-mobile:grid-rows-[auto] max-mobile:gap-3'>
+        <header className='grid grid-cols-[minmax(calc(var(--spacing)*45),0.36fr)_minmax(calc(var(--spacing)*65),1fr)_auto] items-center gap-4 border-b border-iconcat-line pb-3.5 max-tablet:grid-cols-1 max-mobile:gap-2.5 max-mobile:pb-3'>
+          <div className='min-w-0'>
+            <div className='mb-1 h-8 w-44 rounded-full bg-muted/70 max-mobile:hidden' />
+            <h1 className='m-0 text-[length:calc(var(--spacing)*6.25)] font-extrabold leading-tight tracking-normal max-mobile:text-[length:calc(var(--spacing)*5.5)]'>Project Inspector</h1>
+          </div>
+          <div className='h-12 rounded-lg border border-iconcat-line bg-card/75' />
+          <div className='flex flex-wrap justify-end gap-2.5 max-tablet:w-full max-mobile:grid max-mobile:grid-cols-[minmax(0,1fr)_auto] max-mobile:gap-2'>
+            <div className='h-10.5 min-w-[calc(var(--spacing)*70)] rounded-lg border border-iconcat-line bg-card/75 max-tablet:w-full max-mobile:h-11 max-mobile:min-w-0' />
+            <div className='h-10.5 w-32 rounded-lg bg-primary/20 max-mobile:h-11' />
+          </div>
+        </header>
+        <div className='grid grid-cols-[minmax(calc(var(--spacing)*45),1.2fr)_repeat(5,minmax(calc(var(--spacing)*24),0.72fr))] border-b border-iconcat-line pb-3.5 max-tablet:grid-cols-3 max-mobile:-mx-3 max-mobile:flex max-mobile:gap-2 max-mobile:overflow-x-auto max-mobile:px-3 max-mobile:pb-3'>
+          {['Project', 'Mode', 'Icons', 'Files read', 'CSS files', 'Gzip size'].map((label) => (
+            <div className='grid min-w-0 gap-1 border-r border-iconcat-line px-3.5 first:pl-0 last:border-r-0 last:pr-0 max-mobile:min-w-33 max-mobile:basis-33 max-mobile:shrink-0 max-mobile:rounded-lg max-mobile:border max-mobile:bg-card/75 max-mobile:px-2.5 max-mobile:py-2' key={label}>
+              <span className='text-muted-foreground max-mobile:text-xs'>{label}</span>
+              <span className='h-5 w-20 rounded-md bg-muted/70' />
+            </div>
+          ))}
+        </div>
+        <div className='grid min-h-0 place-items-center rounded-lg border border-dashed border-iconcat-line bg-card/45 p-8 text-center'>
+          <div className='grid gap-2'>
+            <strong className='text-lg'>Restoring recent folder</strong>
+            <span className='text-muted-foreground'>Checking browser folder permission before rendering project artifacts.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function createDirectorySource(directory: BrowserDirectoryHandle, files: Awaited<ReturnType<typeof readDirectoryFiles>>): InspectorSource {
+  return {
+    id: `folder:${directory.name}`,
+    inspection: inspectProjectFiles(directory.name, files),
+    title: directory.name,
+  }
+}
+
+function upsertDirectorySource(sources: InspectorSource[], nextSource: InspectorSource) {
+  return [
+    ...sources.filter((source) => source.id !== nextSource.id),
+    nextSource,
+  ]
+}
+
+function SourceSelector({
+  activeSourceId,
+  onSelect,
+  sources,
+}: {
+  activeSourceId: string
+  onSelect: (sourceId: string) => void
+  sources: InspectorSource[]
+}) {
+  const activeSource = sources.find((source) => source.id === activeSourceId) || sources[0]
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label='Project source'
+        className='inline-grid min-h-10.5 min-w-[calc(var(--spacing)*70)] cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-iconcat-line bg-card/75 px-3 py-0 text-left font-inherit text-foreground hover:border-primary/40 hover:bg-accent/50 max-tablet:w-full max-mobile:min-h-11 max-mobile:min-w-0 max-mobile:px-3'
+      >
+        <span className='text-sm font-semibold text-muted-foreground'>Source</span>
+        <strong className='min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm'>
+          {activeSource?.title || 'Select source'}
+        </strong>
+        <span className='icon-[mdi-light--chevron-down] text-lg text-muted-foreground' aria-hidden='true' />
+      </PopoverTrigger>
+      <PopoverContent
+        align='end'
+        className='w-[min(calc(var(--spacing)*90),calc(100vw-var(--spacing)*6))] border-iconcat-line bg-[color-mix(in_oklab,var(--color-fd-popover)_95%,transparent)] p-1.5 text-popover-foreground shadow-[0_calc(var(--spacing)*4)_calc(var(--spacing)*12)_color-mix(in_oklab,var(--color-fd-foreground)_14%,transparent)]'
+      >
+        <div className='grid gap-1'>
+          {sources.map((source) => (
+            <PopoverClose asChild key={source.id}>
+              <button
+                aria-current={source.id === activeSourceId ? 'true' : undefined}
+                className='grid min-h-12 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md border-0 bg-transparent px-2.5 py-2 text-left font-inherit text-popover-foreground hover:bg-primary/10 hover:text-primary aria-current:bg-primary/10 aria-current:text-primary'
+                type='button'
+                onClick={() => onSelect(source.id)}
+              >
+                <span className='min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold'>{source.title}</span>
+                <span className='text-xs font-semibold text-muted-foreground'>{source.inspection.mode}</span>
+                <span className='col-span-full text-sm text-muted-foreground'>
+                  {source.inspection.iconCount}
+                  {' icons · '}
+                  {source.inspection.artifacts.length}
+                  {' CSS files'}
+                </span>
+              </button>
+            </PopoverClose>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 

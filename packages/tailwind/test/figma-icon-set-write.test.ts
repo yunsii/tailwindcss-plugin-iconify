@@ -65,10 +65,12 @@ describe('figma icon set writer', () => {
     const previewHtml = readFileSync(resolve(outputDir, 'icons.html'), 'utf8')
 
     expect(iconsJson).toContain('"prefix": "demo"')
+    expect(iconsJson).toContain('"animated"')
+    expect(iconsJson).toContain('"masked"')
     expect(iconsJson).toContain('"outline"')
     expect(iconsJson).toContain('"brand"')
     expect(previewHtml).toContain('<h2>demo</h2>')
-    expect(previewHtml).toContain('Supports color (1)')
+    expect(previewHtml).toContain('Supports color (3)')
     expect(previewHtml).toContain('Fixed Figma colors (1)')
     expect(previewHtml).toContain('data-copy="icon-[demo--brand]"')
     expect(previewHtml).toContain('data-copy="icon-demo--brand"')
@@ -100,6 +102,16 @@ function createMixedColorIconSet() {
     icons: {
       outline: {
         body: '<path fill="none" stroke="currentColor" d="M2 2h12v12H2z"/>',
+        width: 16,
+        height: 16,
+      },
+      animated: {
+        body: '<path fill="currentColor" d="M0 0h16v16H0z" opacity="0"><animate fill="freeze" attributeName="opacity" dur="0.2s" values="0;1"/></path>',
+        width: 16,
+        height: 16,
+      },
+      masked: {
+        body: '<mask id="demo"><path stroke="#fff" d="M2 2h12v12H2z"/></mask><rect width="16" height="16" fill="currentColor" mask="url(#demo)"/>',
         width: 16,
         height: 16,
       },

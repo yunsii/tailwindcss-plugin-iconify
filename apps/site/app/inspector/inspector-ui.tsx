@@ -7,6 +7,7 @@ import { memo, useSyncExternalStore } from 'react'
 
 import { SegmentControlButton, SegmentGroup } from '../../components/ui'
 import { cn } from '../../lib/cn'
+import { loadCssEditor } from './css-preview-loader'
 import { formatBytes } from './format'
 
 import type {
@@ -18,7 +19,9 @@ import type {
   PageUsage,
 } from './types'
 
-const CssEditor = dynamic(() => import('@monaco-editor/react'), {
+const CssEditor = dynamic(() => {
+  return loadCssEditor()
+}, {
   loading: () => <div className='css-editor-fallback'>Loading CSS editor...</div>,
   ssr: false,
 })

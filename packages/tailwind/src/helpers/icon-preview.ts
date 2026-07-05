@@ -1,6 +1,11 @@
 import { dirname } from 'node:path'
 
-import { IconSet } from '@iconify/tools'
+import {
+  IconSet,
+  isEmptyColor,
+  parseColors,
+  SVG,
+} from '@iconify/tools'
 import fse from 'fs-extra'
 
 import type { IconifyJSON } from '@iconify/types'
@@ -380,12 +385,36 @@ function uniqueSearchParts(parts: Array<string | undefined>) {
 }
 
 function isColorLockedIcon(icon: IconPreviewIcon) {
-  return hasColorLockedPaint(icon.body || '')
+  return hasColorLockedPaint(icon.svg || `<svg xmlns="http://www.w3.org/2000/svg">${icon.body || ''}</svg>`)
 }
 
-function hasColorLockedPaint(body: string) {
+function hasColorLockedPaint(svgContent: string) {
+  try {
+    let colorLocked = false
+
+    parseColors(new SVG(svgContent), {
+      callback: (_attr, colorString, color) => {
+        if (colorLocked || !color || isEmptyColor(color)) {
+          return colorString
+        }
+
+        if (color.type !== 'current') {
+          colorLocked = true
+        }
+
+        return colorString
+      },
+    })
+
+    return colorLocked
+  } catch {
+    return hasColorLockedPaintFallback(svgContent)
+  }
+}
+
+function hasColorLockedPaintFallback(svgContent: string) {
   const paintAttributePattern = /\b(?:fill|stroke)="([^"]+)"/gi
-  for (const match of body.matchAll(paintAttributePattern)) {
+  for (const match of svgContent.matchAll(paintAttributePattern)) {
     const value = match[1].trim().toLowerCase()
     if (value !== 'none' && value !== 'currentcolor') {
       return true
