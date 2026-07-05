@@ -12,6 +12,21 @@ small catalog for the assets that are actually used.
 For framework-specific stylesheet loading and adapter integration details, see
 [Iconcat CSS Loading And Framework Integration](/docs/concepts/framework-loading).
 
+## Core Terms
+
+Iconcat uses these terms consistently across extraction, generated artifacts,
+and framework adapters:
+
+| Term            | Meaning                                                                                                                                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Extraction mode | The production CSS loading strategy. `global` emits extracted icons as globally loaded CSS; `page` emits page-aware CSS artifacts and maps them back to application pages.                                |
+| Entry           | A source file that starts dependency traversal, such as `src/app/page.tsx`, `src/app/settings/page.tsx`, or `src/pages/_app.tsx`. Entries are bundler and dependency-graph inputs, not public URLs.       |
+| Page            | A user-facing application path such as `/` or `/settings`. In page mode, a page resolves through `manifest.pageRoutes` to an entry and, for App Router, to the entry chain recorded in `manifest.routes`. |
+| CSS artifact    | A generated, content-hashed CSS file referenced by `.iconcat/manifest.json`. Artifacts can be globally loaded, page-specific, priority, or deferred allowlist CSS.                                        |
+
+Short form: Iconcat extracts icons from framework entries and emits either
+global CSS or page-aware CSS artifacts mapped back to application pages.
+
 ## Build Pipeline
 
 ```mermaid
@@ -133,9 +148,9 @@ bundle id. This keeps icon CSS cache invalidation independent from application
 JavaScript and Tailwind output. A framework adapter should only read the
 manifest after extraction finishes.
 
-### Artifact Modes
+### Extraction Modes And CSS Artifacts
 
-Iconcat supports two CSS artifact modes:
+Iconcat supports two extraction modes:
 
 - `global`: every extracted icon is emitted as globally loaded CSS;
 - `page`: entries with `scope: 'global'` are globally loaded, while page entries
@@ -280,9 +295,7 @@ Entries can be strings or objects:
 
 ```ts
 export default defineIconcatConfig({
-  entries: [
-    'src/app/**/page.tsx',
-  ],
+  entries: ['src/app/**/page.tsx'],
 })
 ```
 

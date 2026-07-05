@@ -523,7 +523,7 @@ export function ArtifactExplorer({
   return (
     <section className={`${panelClass} grid-rows-[auto_auto_minmax(0,1fr)] gap-3 overflow-hidden max-mobile:gap-2.5 max-mobile:overflow-visible`}>
       <div>
-        <h2 className={panelHeadingClass}>{activePage ? `Route ${activePage.route}` : 'CSS artifacts'}</h2>
+        <h2 className={panelHeadingClass}>{activePage ? `Page ${activePage.route}` : 'CSS artifacts'}</h2>
         {activePage
           ? <p className={mutedCopyClass}>{activePage.entry}</p>
           : null}

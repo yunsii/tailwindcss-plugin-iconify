@@ -83,12 +83,12 @@ export default function HomePage() {
                 icon CSS
               </em>
             </span>
-            <span className='block text-[color-mix(in_oklab,var(--color-fd-foreground)_74%,var(--color-fd-muted-foreground))]'>from reachable routes.</span>
+            <span className='block text-[color-mix(in_oklab,var(--color-fd-foreground)_74%,var(--color-fd-muted-foreground))]'>from framework entries.</span>
           </h1>
           <p className='m-0 max-w-[calc(var(--spacing)*172.5)] text-lg leading-[1.72] text-muted-foreground'>
-            Entry-driven dependency graph extraction for Tailwind icon catalogs,
-            page-mode CSS, and framework adapters that stay observable in
-            production builds.
+            Iconcat extracts icons from framework entries and emits either
+            global CSS or page-aware CSS artifacts mapped back to application
+            pages.
           </p>
           <div className='flex flex-wrap gap-3'>
             <PrimaryLink href='/docs'>
@@ -162,7 +162,7 @@ export default function HomePage() {
           <Card
             href='/docs/frameworks/next-app-router'
             title='Next.js App Router'
-            description='Automatic route entry discovery with layout-aware page CSS.'
+            description='Automatic entry discovery with page-aware icon CSS.'
           />
           <Card
             href='/docs/frameworks/next-pages-router'

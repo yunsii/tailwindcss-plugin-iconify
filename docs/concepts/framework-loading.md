@@ -9,6 +9,10 @@ This document summarizes how Iconcat CSS is generated, installed, and loaded by
 framework adapters. The goal is to keep icon CSS small in production while
 preserving a fast development loop.
 
+For shared terminology, see
+[Core Terms](/docs/concepts/iconcat-flow#core-terms): extraction mode, entry,
+page, and CSS artifact.
+
 ## Core Model
 
 Iconcat production extraction is entry-driven:
@@ -21,7 +25,7 @@ Iconcat production extraction is entry-driven:
 6. Write `.iconcat/manifest.json` last.
 7. Let the framework adapter install or emit those CSS files and render links.
 
-Development does not run catalog extraction on every route interaction. Example
+Development does not run catalog extraction on every client navigation. Example
 apps keep Tailwind dynamic icon selectors available in development, so new icons
 can appear immediately during local iteration.
 
@@ -37,14 +41,14 @@ flowchart TD
   H --> I[HTML stylesheet links]
 ```
 
-## Artifact Modes
+## Extraction Modes And CSS Artifacts
 
-Iconcat supports two CSS artifact modes.
+Iconcat supports two extraction modes.
 
 | Mode     | Behavior                                                                                         |
 | -------- | ------------------------------------------------------------------------------------------------ |
 | `global` | All extracted icons are emitted as globally loaded CSS. This is the simplest production model.   |
-| `page`   | Entries with `scope: 'global'` are globally loaded; other entries are emitted as page CSS files. |
+| `page`   | Entries with `scope: 'global'` are globally loaded; other entries emit page-aware CSS artifacts. |
 
 `scope` and `priority` are independent:
 
@@ -97,7 +101,7 @@ iconcat.[hash].css
 ```
 
 The file name intentionally does not encode `global`, `page`, `priority`, or
-route names. The manifest carries that metadata. Identical CSS content can share
+page labels. The manifest carries that metadata. Identical CSS content can share
 the same hashed file and benefit from browser cache reuse.
 
 ## Manifest Handoff
@@ -311,7 +315,7 @@ parallel slot pages cannot be derived exactly from a single leaf page path
 outside Next's private LoaderTree. Declare those slot pages as page entries as
 well, or replace the resolver with the official API if Next exposes one later.
 
-Route components render page CSS with the route path. The artifact manifest
+Page components render page CSS with the route path. The artifact manifest
 stores a `pageRoutes` map from route path to source entry, so application code
 does not need to know `src/app/.../page.tsx` paths:
 
@@ -338,7 +342,7 @@ not source entry paths, and expose that contract as the `IconcatPageRoute`
 template type (`/${string}`). If a requested route path is missing from the
 generated manifest, Iconcat throws during server rendering or build instead of
 silently omitting CSS; that usually means the manifest is stale or the declared
-route does not match the actual extracted page set. The example app also
+page path does not match the actual extracted page set. The example app also
 contains an
 `iconcat-manifest.ts` file, but that file is only a demo observability helper for
 showing loaded hrefs and icon source labels on screen. A real App Router app

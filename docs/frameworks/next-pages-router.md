@@ -7,7 +7,7 @@ description: Global and page-level Iconcat CSS integration for Next.js Pages Rou
 
 Iconcat Pages Router integration splits global shell icon CSS from page-level
 icon CSS. Root `_app.*` entries are auto-promoted to the global icon CSS layer,
-while individual pages load route-scoped CSS from SSG or SSR props.
+while individual pages load page CSS from SSG or SSR props.
 
 ## Global CSS In `_document`
 
@@ -39,7 +39,8 @@ and appends stylesheet links for globally loaded Iconcat CSS files.
 
 ## Page CSS In Data Methods
 
-Use route paths with `getIconcatPageCSSFiles`; source entries are not accepted.
+Use public page paths with `getIconcatPageCSSFiles`; source entries are not
+accepted.
 
 ```ts
 import { getIconcatPageCSSFiles } from '@iconcat/next'
@@ -65,7 +66,7 @@ export function getServerSideProps() {
 }
 ```
 
-If the route is missing from `manifest.pageRoutes`, Iconcat throws during SSG or
+If the page path is missing from `manifest.pageRoutes`, Iconcat throws during SSG or
 SSR so stale manifests and invalid route declarations do not silently ship
 missing icon styles.
 

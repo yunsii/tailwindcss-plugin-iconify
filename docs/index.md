@@ -17,7 +17,7 @@ framework-specific pages.
   loading.
 - [Framework loading](/docs/concepts/framework-loading): Next.js App Router, Next.js Pages
   Router, React Router/Vite, hashed CSS installation, and SSR link rendering.
-- [Next.js App Router](/docs/frameworks/next-app-router): route-driven page CSS loading for
+- [Next.js App Router](/docs/frameworks/next-app-router): page-aware CSS loading for
   App Router applications.
 - [Next.js Pages Router](/docs/frameworks/next-pages-router): `_document`, SSG, and SSR page
   CSS integration for Pages Router applications.
@@ -36,7 +36,7 @@ framework-specific pages.
 ## Documentation Website
 
 The Next.js documentation app under `apps/site` renders these Markdown files
-through Fumadocs. Route demo pages can add live catalog panels, but their
+through Fumadocs. Framework demo pages can add live catalog panels, but their
 explanatory copy should live here.
 
 ## Maintenance Rule
