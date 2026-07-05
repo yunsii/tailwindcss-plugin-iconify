@@ -106,20 +106,20 @@ export function Diagnostics({
   }
 
   return (
-    <div className='grid gap-2'>
+    <div className='grid min-w-0 gap-2'>
       {diagnostics.map((diagnostic) => (
         <div
           className={cn(
-            'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card/85 px-3.5 py-3',
+            'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card/85 px-3.5 py-3 text-sm',
             diagnostic.severity === 'warning' && 'border-iconcat-gold/50',
             diagnostic.severity === 'error' && 'border-red-600/45',
             diagnostic.severity === 'info' && 'border-iconcat-blue/40',
           )}
           key={diagnostic.message}
         >
-          <span>{diagnostic.message}</span>
+          <span className='min-w-0 wrap-anywhere'>{diagnostic.message}</span>
           {diagnostic.message.includes('.iconcat')
-            ? <code className='rounded-md bg-muted/70 px-1.5 py-1'>{generateCommand}</code>
+            ? <code className='min-w-0 wrap-anywhere rounded-md bg-muted/70 px-1.5 py-1'>{generateCommand}</code>
             : null}
         </div>
       ))}

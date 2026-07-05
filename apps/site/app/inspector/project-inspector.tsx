@@ -42,10 +42,12 @@ import type {
   InspectorIcon,
   InspectorSource,
   MainView,
+  ProjectFileReadResult,
 } from './types'
 
 const INITIAL_RENDER_LIMIT = 160
 const RENDER_LIMIT_STEP = 160
+const RESTORE_TIMEOUT_MS = 3500
 let hasCheckedCachedSource = false
 let cachedInspectorState: InspectorInitialState | undefined
 
@@ -80,65 +82,69 @@ export function ProjectInspector({
     }
 
     let cancelled = false
+    let completed = false
+
+    function finishRestore(nextState: InspectorInitialState) {
+      if (cancelled || completed) {
+        return
+      }
+
+      completed = true
+      hasCheckedCachedSource = true
+      cachedInspectorState = nextState
+      setInitialState(nextState)
+      setRestoreStatus('done')
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      finishRestore({
+        activeSourceId: 'demo-page',
+        error: 'Restoring the recent folder took too long. Use Import folder to load it again.',
+        sources: initialSources,
+      })
+    }, RESTORE_TIMEOUT_MS)
 
     async function restoreCachedSource() {
-      const directory = await loadCachedDirectoryHandle()
+      try {
+        const directory = await loadCachedDirectoryHandle()
 
-      if (!directory || cancelled) {
-        if (!cancelled) {
-          hasCheckedCachedSource = true
-          cachedInspectorState = {
+        if (!directory || cancelled || completed) {
+          finishRestore({
             activeSourceId: 'demo-page',
             sources: initialSources,
-          }
-          setRestoreStatus('done')
-        }
-        return
-      }
-
-      if (!await hasDirectoryReadPermission(directory)) {
-        hasCheckedCachedSource = true
-        const nextState = {
-          activeSourceId: 'demo-page',
-          sources: initialSources,
-          error: `Recent folder "${directory.name}" is saved, but the browser needs permission again. Use Import folder to restore it.`,
-        }
-        cachedInspectorState = nextState
-        setInitialState(nextState)
-        setRestoreStatus('done')
-        return
-      }
-
-      try {
-        const files = await readDirectoryFiles(directory)
-        const nextSource = createDirectorySource(directory, files)
-
-        if (cancelled) {
+          })
           return
         }
 
-        hasCheckedCachedSource = true
-        const nextState = {
+        if (!await hasDirectoryReadPermission(directory)) {
+          finishRestore({
+            activeSourceId: 'demo-page',
+            sources: initialSources,
+            error: `Recent folder "${directory.name}" is saved, but the browser needs permission again. Use Import folder to restore it.`,
+          })
+          return
+        }
+
+        const result = await readDirectoryFiles(directory)
+        const nextSource = createDirectorySource(directory, result)
+
+        if (cancelled || completed) {
+          return
+        }
+
+        finishRestore({
           activeSourceId: nextSource.id,
           sources: upsertDirectorySource(initialSources, nextSource),
-        }
-        cachedInspectorState = nextState
-        setInitialState(nextState)
+        })
       } catch (cause) {
-        if (!cancelled) {
-          hasCheckedCachedSource = true
-          const error = cause instanceof Error ? cause.message : 'Could not restore the recent project folder.'
-          cachedInspectorState = {
-            activeSourceId: 'demo-page',
-            error,
-            sources: initialSources,
-          }
-          setInitialState(cachedInspectorState)
-        }
+        const error = cause instanceof Error ? cause.message : 'Could not restore the recent project folder.'
+        finishRestore({
+          activeSourceId: 'demo-page',
+          error,
+          sources: initialSources,
+        })
       } finally {
-        if (!cancelled) {
-          setRestoreStatus('done')
-        }
+        window.clearTimeout(timeoutId)
       }
     }
 
@@ -146,6 +152,7 @@ export function ProjectInspector({
 
     return () => {
       cancelled = true
+      window.clearTimeout(timeoutId)
     }
   }, [initialSources])
 
@@ -344,9 +351,9 @@ function ProjectInspectorWorkspace({
         showDirectoryPicker: () => Promise<BrowserDirectoryHandle>
       }).showDirectoryPicker
       const directory = await picker()
-      const files = await readDirectoryFiles(directory)
+      const result = await readDirectoryFiles(directory)
       await storeCachedDirectoryHandle(directory)
-      const nextSource = createDirectorySource(directory, files)
+      const nextSource = createDirectorySource(directory, result)
       startTransition(() => {
         setSources((current) => {
           const nextSources = upsertDirectorySource(current, nextSource)
@@ -452,22 +459,24 @@ function ProjectInspectorWorkspace({
           </div>
         </header>
 
-        {error
-          ? <div className='rounded-lg border border-red-600/45 bg-card/85 px-3.5 py-3'>{error}</div>
-          : null}
+        <div className='grid gap-3.5'>
+          {error
+            ? <div className='rounded-lg border border-iconcat-gold/50 bg-card/85 px-3.5 py-2.5 text-sm font-medium text-foreground'>{error}</div>
+            : null}
 
-        <section className='grid grid-cols-[minmax(calc(var(--spacing)*45),1.2fr)_repeat(8,minmax(calc(var(--spacing)*24),0.72fr))] border-b border-iconcat-line pb-3.5 max-tablet:grid-cols-3 max-mobile:-mx-3 max-mobile:flex max-mobile:snap-x max-mobile:gap-2 max-mobile:overflow-x-auto max-mobile:px-3 max-mobile:pb-3' aria-label='Project summary'>
-          <SummaryMetric label='Project' value={inspection.name} />
-          <SummaryMetric label='Mode' value={inspection.mode} />
-          <SummaryMetric label='Icons' value={`${visibleIcons.length}/${inspection.iconCount}`} />
-          <SummaryMetric label='Files read' value={String(inspection.filesRead)} />
-          <SummaryMetric label='CSS files' value={String(cssStats.files)} />
-          <SummaryMetric label='CSS size' value={cssStats.bytes === undefined ? '-' : formatBytes(cssStats.bytes)} />
-          <SummaryMetric label='Gzip size' value={cssStats.gzipBytes === undefined ? '-' : formatBytes(cssStats.gzipBytes)} />
-          <SummaryMetric label='Recolorable' value={String(iconStats.recolorable)} />
-          <SummaryMetric label='Fixed colors' value={String(iconStats.fixed)} />
-          <SummaryMetric label='Allowlisted' value={String(iconStats.allowlisted)} />
-        </section>
+          <section className='grid grid-cols-[minmax(calc(var(--spacing)*45),1.2fr)_repeat(9,minmax(calc(var(--spacing)*22),1fr))] border-b border-iconcat-line pb-3.5 max-tablet:grid-cols-3 max-mobile:-mx-3 max-mobile:flex max-mobile:snap-x max-mobile:gap-2 max-mobile:overflow-x-auto max-mobile:px-3 max-mobile:pb-3' aria-label='Project summary'>
+            <SummaryMetric label='Project' value={inspection.name} />
+            <SummaryMetric label='Mode' value={inspection.mode} />
+            <SummaryMetric label='Icons' value={`${visibleIcons.length}/${inspection.iconCount}`} />
+            <SummaryMetric label='Files read' value={String(inspection.filesRead)} />
+            <SummaryMetric label='CSS files' value={String(cssStats.files)} />
+            <SummaryMetric label='CSS size' value={cssStats.bytes === undefined ? '-' : formatBytes(cssStats.bytes)} />
+            <SummaryMetric label='Gzip size' value={cssStats.gzipBytes === undefined ? '-' : formatBytes(cssStats.gzipBytes)} />
+            <SummaryMetric label='Recolorable' value={String(iconStats.recolorable)} />
+            <SummaryMetric label='Fixed colors' value={String(iconStats.fixed)} />
+            <SummaryMetric label='Allowlisted' value={String(iconStats.allowlisted)} />
+          </section>
+        </div>
 
         <section
           className={cn(
@@ -632,10 +641,13 @@ function InspectorSkeleton() {
   )
 }
 
-function createDirectorySource(directory: BrowserDirectoryHandle, files: Awaited<ReturnType<typeof readDirectoryFiles>>): InspectorSource {
+function createDirectorySource(directory: BrowserDirectoryHandle, result: ProjectFileReadResult): InspectorSource {
+  const inspection = inspectProjectFiles(directory.name, result.files)
+  inspection.diagnostics.unshift(...result.diagnostics)
+
   return {
     id: `folder:${directory.name}`,
-    inspection: inspectProjectFiles(directory.name, files),
+    inspection,
     title: directory.name,
   }
 }

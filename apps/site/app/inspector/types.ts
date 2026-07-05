@@ -19,6 +19,11 @@ export interface ProjectFile {
   text: string
 }
 
+export interface ProjectFileReadResult {
+  diagnostics: InspectorDiagnostic[]
+  files: ProjectFile[]
+}
+
 export interface InspectorDiagnostic {
   message: string
   severity: 'error' | 'info' | 'warning'

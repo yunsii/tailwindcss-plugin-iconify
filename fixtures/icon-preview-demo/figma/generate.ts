@@ -33,7 +33,7 @@ const iconSet = new IconSet({
     'play-circle': cloneMdiLightIcon('play'),
     'search-small': cloneMdiLightIcon('magnify-plus'),
     'settings-sliders': cloneMdiLightIcon('settings'),
-    'star-filled': cloneMdiLightIcon('star-half'),
+    'star-filled': cloneMdiLightIcon('star'),
     'video-camera': cloneMdiLightIcon('camera'),
   },
 })

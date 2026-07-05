@@ -10,78 +10,123 @@ import type {
   ManifestFile,
   PageUsage,
   ProjectFile,
+  ProjectFileReadResult,
   ProjectInspection,
 } from './types'
 
-const SKIPPED_DIRECTORIES = new Set([
-  '.git',
-  '.next',
-  '.turbo',
-  'coverage',
-  'dist',
-  'node_modules',
-])
-
-const MAX_READ_FILES = 900
 const MAX_FILE_SIZE = 1_500_000
+const ROOT_PROJECT_FILES = [
+  'package.json',
+  'iconcat.config.ts',
+  'iconcat.config.js',
+  'tailwind.config.ts',
+  'tailwind.config.js',
+]
+const ICONCAT_FILES = [
+  '.iconcat/manifest.json',
+  '.iconcat/catalog.json',
+  '.iconcat/icons.html',
+]
 
-export async function readDirectoryFiles(root: BrowserDirectoryHandle): Promise<ProjectFile[]> {
-  const files: ProjectFile[] = []
-  await walkDirectory(root, '', files)
-  return files
-}
+export async function readDirectoryFiles(root: BrowserDirectoryHandle): Promise<ProjectFileReadResult> {
+  const files = new Map<string, ProjectFile>()
 
-async function walkDirectory(
-  directory: BrowserDirectoryHandle,
-  basePath: string,
-  files: ProjectFile[],
-) {
-  if (files.length >= MAX_READ_FILES) {
-    return
+  for (const path of [...ROOT_PROJECT_FILES, ...ICONCAT_FILES]) {
+    const file = await readProjectFile(root, path)
+    if (file) {
+      files.set(file.path, file)
+    }
   }
 
-  for await (const [name, handle] of directory.entries()) {
-    const path = basePath ? `${basePath}/${name}` : name
+  const manifestFile = files.get('.iconcat/manifest.json')
+  const manifest = manifestFile ? parseJson<IconcatManifest>(manifestFile.text) : undefined
 
-    if (handle.kind === 'directory') {
-      if (!SKIPPED_DIRECTORIES.has(name)) {
-        await walkDirectory(handle, path, files)
+  for (const path of getManifestCssPaths(manifest)) {
+    if (!files.has(path)) {
+      const file = await readProjectFile(root, path)
+      if (file) {
+        files.set(file.path, file)
       }
-      continue
     }
+  }
 
-    if (!shouldReadProjectFile(path)) {
-      continue
+  return {
+    diagnostics: [],
+    files: [...files.values()],
+  }
+}
+
+async function readProjectFile(root: BrowserDirectoryHandle, path: string): Promise<ProjectFile | undefined> {
+  try {
+    const handle = await getFileHandle(root, path)
+    if (!handle) {
+      return undefined
     }
 
     const file = await handle.getFile()
     if (file.size > MAX_FILE_SIZE) {
-      continue
+      return undefined
     }
 
     const text = await file.text()
-    files.push({
+    return {
       gzipBytes: path.endsWith('.css') ? await gzipTextSize(text) : undefined,
       path,
       size: file.size,
       text,
-    })
-
-    if (files.length >= MAX_READ_FILES) {
-      return
     }
+  } catch {
+    return undefined
   }
 }
 
-function shouldReadProjectFile(path: string) {
-  const normalized = normalizePath(path)
-  return normalized === 'package.json'
-    || normalized.startsWith('.iconcat/')
-    || normalized.endsWith('/icons.json')
-    || normalized.endsWith('iconcat.config.ts')
-    || normalized.endsWith('iconcat.config.js')
-    || normalized.endsWith('tailwind.config.ts')
-    || normalized.endsWith('tailwind.config.js')
+async function getFileHandle(root: BrowserDirectoryHandle, path: string) {
+  const parts = normalizePath(path).split('/').filter(Boolean)
+  let directory = root
+
+  for (const [index, part] of parts.entries()) {
+    const isFile = index === parts.length - 1
+    const handle = await findChildHandle(directory, part)
+    if (!handle) {
+      return undefined
+    }
+    if (isFile) {
+      return handle.kind === 'file' ? handle : undefined
+    }
+    if (handle.kind !== 'directory') {
+      return undefined
+    }
+    directory = handle
+  }
+
+  return undefined
+}
+
+async function findChildHandle(directory: BrowserDirectoryHandle, name: string) {
+  for await (const [childName, handle] of directory.entries()) {
+    if (childName === name) {
+      return handle
+    }
+  }
+
+  return undefined
+}
+
+function getManifestCssPaths(manifest: IconcatManifest | undefined) {
+  const files = new Set<string>()
+  const collect = (file: ManifestFile | undefined) => {
+    if (file?.file) {
+      files.add(normalizePath(`.iconcat/${file.file}`))
+    }
+  }
+
+  collect(manifest)
+  Object.values(manifest?.files || {}).forEach(collect)
+  manifest?.global?.forEach(collect)
+  Object.values(manifest?.pages || {}).flat().forEach(collect)
+  Object.values(manifest?.allowlist?.files || {}).flat().forEach(collect)
+
+  return [...files]
 }
 
 async function gzipTextSize(text: string) {
