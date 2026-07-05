@@ -77,6 +77,9 @@ importers:
       '@iconcat/example-fixtures':
         specifier: workspace:*
         version: link:../../fixtures/example-fixtures
+      '@iconcat/next':
+        specifier: workspace:*
+        version: link:../../packages/next
       '@iconcat/tailwind':
         specifier: workspace:*
         version: link:../../packages/tailwind
@@ -132,6 +135,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.2.3
         version: 19.2.3(@types/react@19.2.17)
+      iconcat:
+        specifier: workspace:*
+        version: link:../../packages/cli
       tailwindcss:
         specifier: ^4.3.2
         version: 4.3.2

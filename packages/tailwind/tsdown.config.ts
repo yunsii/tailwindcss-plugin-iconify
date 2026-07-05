@@ -9,6 +9,7 @@ export default defineIconcatPackageConfig({
   dirname,
   entries: [
     'src/plugin.ts',
+    'src/runtime.ts',
     'src/config.ts',
     'src/catalog-css.ts',
     'src/extensions/local-icon-sets.ts',

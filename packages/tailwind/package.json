@@ -33,6 +33,16 @@
         "default": "./dist/plugin.cjs"
       }
     },
+    "./plugin": {
+      "import": {
+        "types": "./dist/runtime.d.mts",
+        "default": "./dist/runtime.mjs"
+      },
+      "require": {
+        "types": "./dist/runtime.d.cts",
+        "default": "./dist/runtime.cjs"
+      }
+    },
     "./catalog-css": {
       "import": {
         "types": "./dist/catalog-css.d.mts",

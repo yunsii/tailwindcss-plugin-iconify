@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@config '../tailwind.config.ts';
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 @import 'fumadocs-ui/css/emerald.css';
@@ -6,7 +7,6 @@
 @source './';
 @source '../components';
 @source '../lib';
-@source '../../../docs';
 
 @theme inline {
   --breakpoint-mobile: 47.5rem;

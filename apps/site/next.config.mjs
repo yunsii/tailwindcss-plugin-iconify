@@ -10,6 +10,7 @@ const nextConfig = {
     '@iconcat/adapter-utils',
     '@iconcat/core',
     '@iconcat/example-fixtures',
+    '@iconcat/next',
     '@iconcat/tailwind',
   ],
 }

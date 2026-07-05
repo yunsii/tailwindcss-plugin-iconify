@@ -1,7 +1,9 @@
+import process from 'node:process'
+
+import { IconcatAppRouterStylesheets } from '@iconcat/next/app-router'
 import { RootProvider } from 'fumadocs-ui/provider/next'
 import { Inter, Noto_Sans_SC, Roboto_Mono } from 'next/font/google'
 
-import './iconcat-icons.css'
 import './styles.css'
 
 const inter = Inter({
@@ -22,6 +24,8 @@ const robotoMono = Roboto_Mono({
   variable: '--iconcat-font-mono',
 })
 
+const iconcatManifest = process.env.ICONCAT_MANIFEST || '.iconcat/manifest.json'
+
 export const metadata = {
   title: 'Iconcat',
   description: 'Entry-driven icon catalog extractor.',
@@ -34,7 +38,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang='en'
       suppressHydrationWarning
     >
-      <head />
+      <head>
+        <IconcatAppRouterStylesheets manifest={iconcatManifest} />
+      </head>
       <body>
         <RootProvider search={{ options: { api: '/api/search' } }}>{children}</RootProvider>
       </body>

@@ -8,6 +8,9 @@ import type { IconifyJSON } from '@iconify/types'
 import type { IconCSSIconSetOptions } from '@iconify/utils/lib/css/types'
 
 import { loadIconSet } from './loader'
+import {
+  getIconcatTailwindPluginMetadata,
+} from './metadata'
 
 import type { IconifyPluginLoaderOptions } from './loader'
 import type { IconsOptions, StaticIconsOptions } from './options'
@@ -57,11 +60,6 @@ export interface FromTailwindConfigOptions {
   env?: Record<string, string | undefined>
 }
 
-export interface IconcatTailwindPluginMetadata {
-  kind: 'icons'
-  options: IconsOptions
-}
-
 export interface IconcatTailwindExtractorOptions {
   classPrefixes: string[]
   iconSets?: Record<string, IconcatTailwindExtractorIconSet>
@@ -76,9 +74,6 @@ export type IconcatTailwindExtractorIconSet
       aliases?: Record<string, unknown>
       icons?: Record<string, unknown>
     }
-
-export const ICONCAT_TAILWIND_PLUGIN
-  = Symbol.for('iconcat.tailwind.plugin')
 
 export function defineIconcatTailwindIcons(
   config: IconcatTailwindIconsConfig = {},
@@ -106,26 +101,6 @@ export function defineIconcatTailwindIcons(
       ...sharedOptions,
     } satisfies StaticIconsOptions,
   }
-}
-
-export function attachIconcatTailwindPluginMetadata<T extends object>(
-  plugin: T,
-  metadata: IconcatTailwindPluginMetadata,
-): T {
-  Object.defineProperty(plugin, ICONCAT_TAILWIND_PLUGIN, {
-    configurable: false,
-    enumerable: false,
-    value: metadata,
-  })
-  return plugin
-}
-
-export function getIconcatTailwindPluginMetadata(
-  value: unknown,
-): IconcatTailwindPluginMetadata | undefined {
-  return isObject(value)
-    ? (value as Record<symbol, IconcatTailwindPluginMetadata>)[ICONCAT_TAILWIND_PLUGIN]
-    : undefined
 }
 
 export function fromTailwindConfigSync(

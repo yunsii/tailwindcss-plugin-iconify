@@ -1,12 +1,14 @@
 /* eslint-disable node/prefer-global/process */
 import {
   getIconcatCSSHrefs,
-  getIconcatNextAppRouterPageCSSFilesFromManifest,
   readIconcatManifestSync,
-} from '@iconcat/adapter-utils'
+} from '@iconcat/adapter-utils/manifest'
+import {
+  getNextAppRouterPageCSSFilesFromManifest,
+} from '@iconcat/adapter-utils/next-app-router'
 import { createElement } from 'react'
 
-import type { IconcatCSSManifestFile, IconcatPageRoute, ReadIconcatManifestOptions } from '@iconcat/adapter-utils'
+import type { IconcatCSSManifestFile, IconcatPageRoute, ReadIconcatManifestOptions } from '@iconcat/adapter-utils/manifest'
 
 export interface IconcatAppRouterStylesheetsProps extends ReadIconcatManifestOptions {
   precedence?: string
@@ -99,5 +101,5 @@ function readIconcatPageCSSFiles(
   options: ReadIconcatManifestOptions,
 ): IconcatCSSManifestFile[] {
   const manifest = readIconcatManifestSync(options)
-  return getIconcatNextAppRouterPageCSSFilesFromManifest(manifest, page)
+  return getNextAppRouterPageCSSFilesFromManifest(manifest, page)
 }

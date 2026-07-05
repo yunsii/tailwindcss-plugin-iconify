@@ -16,6 +16,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./manifest": {
+      "import": {
+        "types": "./dist/manifest.d.mts",
+        "default": "./dist/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/manifest.d.cts",
+        "default": "./dist/manifest.cjs"
+      }
+    },
     "./next-app-router": {
       "import": {
         "types": "./dist/next-app-router.d.mts",
