@@ -13,6 +13,7 @@ import type { WriteIconSetResult, WriteIconSetStatus } from './write-icon-set'
 
 export interface WriteIconifyJSONsOptions extends CalcWritableIconSetBaseOptions {
   afterWrite?: (iconSets: IconSet[]) => void
+  preview?: boolean | string
 }
 
 const STATUS_LABEL: Record<WriteIconSetStatus, string> = {
@@ -25,7 +26,7 @@ export function writeIconifyJSONs(
   iconSets: IconSet[],
   options: WriteIconifyJSONsOptions,
 ) {
-  const { mode = 'incremental-update', outputDir, afterWrite } = options
+  const { mode = 'incremental-update', outputDir, afterWrite, preview } = options
 
   const writableIconSets = iconSets.map((iconSet) => {
     return calcWritableIconSet({ iconSet, outputDir, mode })
@@ -37,7 +38,12 @@ export function writeIconifyJSONs(
   const writeIconSets = writableIconSets.map((item) => item.writeIconSet)
 
   fse.ensureDirSync(outputDir)
-  writeIconPreview(pathe.join(outputDir, 'icons.html'), writeIconSets)
+  if (preview) {
+    writeIconPreview(
+      typeof preview === 'string' ? pathe.resolve(outputDir, preview) : pathe.join(outputDir, 'icons.html'),
+      writeIconSets,
+    )
+  }
 
   printWriteSummary(results, mode)
 

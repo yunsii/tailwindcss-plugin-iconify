@@ -665,7 +665,7 @@ function writeCatalogIconPreview(
     title: string
   },
 ) {
-  if (input.options.preview === false) {
+  if (!input.options.preview) {
     return
   }
 

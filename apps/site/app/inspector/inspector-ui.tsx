@@ -554,7 +554,9 @@ function IconPreviewImage({
   icon: InspectorIcon
   sizeClassName: string
 }) {
-  if (!icon.svgDataUri) {
+  const imageUri = icon.svgImageUri || icon.svgDataUri
+
+  if (!imageUri) {
     return <span className='text-sm font-bold text-primary'>{icon.prefix}</span>
   }
 
@@ -563,14 +565,14 @@ function IconPreviewImage({
       <span
         className={cn('inline-block bg-current', sizeClassName)}
         style={{
-          WebkitMask: `url("${icon.svgDataUri}") center / contain no-repeat`,
-          mask: `url("${icon.svgDataUri}") center / contain no-repeat`,
+          WebkitMask: `url("${imageUri}") center / contain no-repeat`,
+          mask: `url("${imageUri}") center / contain no-repeat`,
         }}
       />
     )
   }
 
-  return <img className={sizeClassName} alt='' src={icon.svgDataUri} />
+  return <img className={sizeClassName} alt='' src={imageUri} />
 }
 
 function useMonacoTheme() {

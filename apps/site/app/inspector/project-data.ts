@@ -14,7 +14,8 @@ import type {
   ProjectInspection,
 } from './types'
 
-const MAX_FILE_SIZE = 1_500_000
+const DEFAULT_MAX_FILE_SIZE = 1_500_000
+const CATALOG_MAX_FILE_SIZE = 12_000_000
 const ROOT_PROJECT_FILES = [
   'package.json',
   'iconcat.config.ts',
@@ -25,14 +26,14 @@ const ROOT_PROJECT_FILES = [
 const ICONCAT_FILES = [
   '.iconcat/manifest.json',
   '.iconcat/catalog.json',
-  '.iconcat/icons.html',
 ]
 
 export async function readDirectoryFiles(root: BrowserDirectoryHandle): Promise<ProjectFileReadResult> {
   const files = new Map<string, ProjectFile>()
+  const diagnostics: InspectorDiagnostic[] = []
 
   for (const path of [...ROOT_PROJECT_FILES, ...ICONCAT_FILES]) {
-    const file = await readProjectFile(root, path)
+    const file = await readProjectFile(root, path, diagnostics)
     if (file) {
       files.set(file.path, file)
     }
@@ -43,7 +44,7 @@ export async function readDirectoryFiles(root: BrowserDirectoryHandle): Promise<
 
   for (const path of getManifestCssPaths(manifest)) {
     if (!files.has(path)) {
-      const file = await readProjectFile(root, path)
+      const file = await readProjectFile(root, path, diagnostics)
       if (file) {
         files.set(file.path, file)
       }
@@ -51,12 +52,16 @@ export async function readDirectoryFiles(root: BrowserDirectoryHandle): Promise<
   }
 
   return {
-    diagnostics: [],
+    diagnostics,
     files: [...files.values()],
   }
 }
 
-async function readProjectFile(root: BrowserDirectoryHandle, path: string): Promise<ProjectFile | undefined> {
+async function readProjectFile(
+  root: BrowserDirectoryHandle,
+  path: string,
+  diagnostics: InspectorDiagnostic[],
+): Promise<ProjectFile | undefined> {
   try {
     const handle = await getFileHandle(root, path)
     if (!handle) {
@@ -64,7 +69,12 @@ async function readProjectFile(root: BrowserDirectoryHandle, path: string): Prom
     }
 
     const file = await handle.getFile()
-    if (file.size > MAX_FILE_SIZE) {
+    const maxSize = getMaxFileSize(path)
+    if (file.size > maxSize) {
+      diagnostics.push({
+        severity: 'warning',
+        message: `${path} is larger than ${formatSize(maxSize)} and was skipped.`,
+      })
       return undefined
     }
 
@@ -78,6 +88,14 @@ async function readProjectFile(root: BrowserDirectoryHandle, path: string): Prom
   } catch {
     return undefined
   }
+}
+
+function getMaxFileSize(path: string) {
+  return path.endsWith('.iconcat/catalog.json') ? CATALOG_MAX_FILE_SIZE : DEFAULT_MAX_FILE_SIZE
+}
+
+function formatSize(bytes: number) {
+  return bytes >= 1_000_000 ? `${Math.round(bytes / 1_000_000)} MB` : `${Math.round(bytes / 1_000)} KB`
 }
 
 async function getFileHandle(root: BrowserDirectoryHandle, path: string) {
@@ -146,6 +164,7 @@ export function inspectProjectFiles(name: string, files: ProjectFile[]): Project
   }]))
   const manifestEntry = findFirstFile(fileMap, (path) => path.endsWith('.iconcat/manifest.json'))
   const manifest = manifestEntry ? parseJson<IconcatManifest>(manifestEntry.text) : undefined
+  const catalogEntry = findFirstFile(fileMap, (path) => path.endsWith('.iconcat/catalog.json'))
   const diagnostics: InspectorDiagnostic[] = []
   const generateCommand = detectGenerateCommand(fileMap)
 
@@ -156,10 +175,10 @@ export function inspectProjectFiles(name: string, files: ProjectFile[]): Project
     })
   }
 
-  if (!findFirstFile(fileMap, (path) => path.endsWith('.iconcat/icons.html'))) {
+  if (!catalogEntry) {
     diagnostics.push({
       severity: manifest ? 'warning' : 'info',
-      message: 'No .iconcat/icons.html preview found. Enable artifact preview or regenerate .iconcat output.',
+      message: 'No .iconcat/catalog.json found. Regenerate .iconcat output before using project icon preview.',
     })
   }
 
@@ -176,15 +195,17 @@ export function inspectProjectFiles(name: string, files: ProjectFile[]): Project
   const pages = manifest
     ? readManifestPages(manifest, artifacts)
     : []
-  const previewSurfaces = [...fileMap.entries()]
-    .filter(([path]) => path.endsWith('icons.html'))
-    .map(([path, file]) => parsePreviewHtml(path, file.text, manifest?.mode))
-    .filter((surface): surface is IconSurface => Boolean(surface))
   const jsonSurfaces = [...fileMap.entries()]
     .filter(([path]) => path.endsWith('icons.json'))
     .map(([path, file]) => parseIconifyJson(path, file.text))
     .filter((surface): surface is IconSurface => Boolean(surface))
-  const surfaces = [...previewSurfaces, ...jsonSurfaces]
+  const catalogSurface = manifest
+    ? parseCatalogSurface(fileMap, manifest, artifacts)
+    : undefined
+  const surfaces = [
+    ...(catalogSurface ? [catalogSurface] : []),
+    ...jsonSurfaces,
+  ]
   if (manifest) {
     applyAllowlistMetadata(surfaces, manifest)
   }
@@ -193,7 +214,7 @@ export function inspectProjectFiles(name: string, files: ProjectFile[]): Project
   if (!surfaces.length) {
     diagnostics.push({
       severity: 'error',
-      message: 'No previewable icons were found. Expected .iconcat/icons.html or Iconify icons.json files.',
+      message: 'No previewable icons were found. Expected .iconcat/catalog.json or Iconify icons.json files.',
     })
   }
 
@@ -208,6 +229,247 @@ export function inspectProjectFiles(name: string, files: ProjectFile[]): Project
     pages,
     surfaces,
   }
+}
+
+interface IconcatCatalogFile {
+  entries?: Record<string, {
+    allowlistIcons?: Record<string, string[]>
+    classNames?: Record<string, string[]>
+    icons?: Record<string, string[]>
+    priority?: boolean
+    scope?: 'global' | 'page'
+  }>
+  icons?: Record<string, string[]>
+  version?: number
+}
+
+function parseCatalogSurface(
+  fileMap: Map<string, ProjectFile>,
+  manifest: IconcatManifest,
+  artifacts: CssArtifact[],
+): IconSurface | undefined {
+  const catalogEntry = findFirstFile(fileMap, (path) => path.endsWith('.iconcat/catalog.json'))
+
+  if (!catalogEntry) {
+    return undefined
+  }
+
+  const catalog = parseJson<IconcatCatalogFile>(catalogEntry.text)
+
+  if (!catalog?.icons) {
+    return undefined
+  }
+
+  const classNamesByIcon = new Map<string, Set<string>>()
+  const entriesByIcon = new Map<string, Set<string>>()
+  const pagesByIcon = new Map<string, Set<string>>()
+  const deferredIcons = new Set<string>()
+  const priorityIcons = new Set<string>()
+
+  for (const [entryName, entry] of Object.entries(catalog.entries || {})) {
+    const route = routeForEntry(manifest, entryName)
+    const iconKeys = new Set<string>()
+
+    for (const iconKey of Object.keys(entry.classNames || {})) {
+      iconKeys.add(iconKey)
+      for (const className of entry.classNames?.[iconKey] || []) {
+        addMapSet(classNamesByIcon, iconKey, className)
+      }
+    }
+
+    for (const [prefix, names] of Object.entries(entry.icons || {})) {
+      names.forEach((name) => iconKeys.add(`${prefix}:${name}`))
+    }
+
+    for (const [prefix, names] of Object.entries(entry.allowlistIcons || {})) {
+      for (const name of names) {
+        const iconKey = `${prefix}:${name}`
+        iconKeys.add(iconKey)
+        deferredIcons.add(iconKey)
+      }
+    }
+
+    for (const iconKey of iconKeys) {
+      addMapSet(entriesByIcon, iconKey, entryName)
+      addMapSet(pagesByIcon, iconKey, entry.priority || entry.scope === 'global' ? 'global' : route)
+      if (entry.priority || entry.scope === 'global') {
+        priorityIcons.add(iconKey)
+      }
+    }
+  }
+
+  for (const iconKey of Object.keys(manifest.allowlist?.icons || {})) {
+    deferredIcons.add(iconKey)
+  }
+
+  const previews = createCssIconPreviewMap(artifacts)
+  const icons: InspectorIcon[] = []
+
+  for (const [prefix, names] of Object.entries(catalog.icons)) {
+    for (const name of names) {
+      const iconKey = `${prefix}:${name}`
+      const classes = [...(classNamesByIcon.get(iconKey) || [])]
+      const fallbackClass = `icon-[${prefix}--${name}]`
+      const copies = classes.length ? classes : [fallbackClass, `icon-${prefix}--${name}`]
+      const preview = findCssIconPreview(previews, createIconPreviewClassCandidates(prefix, name, classes))
+
+      icons.push(createInspectorIcon({
+        allowlisted: deferredIcons.has(iconKey),
+        colorMode: preview?.colorMode || 'unknown',
+        copies,
+        entries: [...(entriesByIcon.get(iconKey) || [])],
+        id: `${catalogEntry.path}:${prefix}:${name}`,
+        name,
+        pages: [...(pagesByIcon.get(iconKey) || (priorityIcons.has(iconKey) ? new Set(['global']) : new Set()))],
+        prefix,
+        searchText: `${name} ${prefix}:${name} ${copies.join(' ')}`,
+        source: catalogEntry.path,
+        svgImageUri: preview?.uri,
+        usedClasses: classes,
+      }))
+    }
+  }
+
+  if (!icons.length) {
+    return undefined
+  }
+
+  return {
+    id: catalogEntry.path,
+    icons,
+    kind: 'extracted',
+    path: catalogEntry.path,
+    title: `${manifest.mode || 'generated'} catalog`,
+  }
+}
+
+function addMapSet(map: Map<string, Set<string>>, key: string, value: string) {
+  const values = map.get(key) || new Set<string>()
+  values.add(value)
+  map.set(key, values)
+}
+
+function createCssIconPreviewMap(artifacts: CssArtifact[]) {
+  const previews = new Map<string, { colorMode: InspectorIcon['colorMode'], uri: string }>()
+
+  for (const artifact of artifacts) {
+    if (!artifact.text) {
+      continue
+    }
+
+    for (const rule of extractCssRules(artifact.text)) {
+      const uri = extractCssImageUri(rule.body)
+      if (!uri) {
+        continue
+      }
+
+      const colorMode = /(?:^|;)\s*--svg\s*:/i.test(rule.body)
+        || /(?:^|;)\s*background-color\s*:\s*currentColor\b/i.test(rule.body)
+        || /(?:^|;)\s*-?webkit-mask-image\s*:/i.test(rule.body)
+        || /(?:^|;)\s*mask-image\s*:/i.test(rule.body)
+        ? 'recolorable'
+        : 'fixed'
+
+      for (const selector of rule.selector.split(',')) {
+        previews.set(selector.trim(), { colorMode, uri })
+      }
+    }
+  }
+
+  return previews
+}
+
+function findCssIconPreview(
+  previews: Map<string, { colorMode: InspectorIcon['colorMode'], uri: string }>,
+  classNames: string[],
+) {
+  for (const className of classNames) {
+    const preview = previews.get(`.${escapeCssClassName(className)}`)
+      || previews.get(`.${className}`)
+    if (preview) {
+      return preview
+    }
+  }
+
+  return undefined
+}
+
+function createIconPreviewClassCandidates(prefix: string, name: string, classNames: string[]) {
+  const iconValue = `${prefix}--${name}`
+  const candidates = new Set<string>()
+  const add = (className: string) => {
+    if (className) {
+      candidates.add(className)
+    }
+  }
+
+  for (const className of classNames) {
+    add(className)
+    const baseClassName = stripTailwindVariantPrefixes(className)
+    add(baseClassName)
+
+    if (baseClassName.includes(`[${iconValue}]`)) {
+      add(baseClassName)
+      continue
+    }
+
+    const staticSuffix = `-${iconValue}`
+    if (baseClassName.endsWith(staticSuffix)) {
+      const classPrefix = baseClassName.slice(0, -staticSuffix.length)
+      add(`${classPrefix}-[${iconValue}]`)
+    }
+  }
+
+  add(`icon-[${iconValue}]`)
+  add(`icon-${iconValue}`)
+
+  return [...candidates]
+}
+
+function stripTailwindVariantPrefixes(className: string) {
+  let bracketDepth = 0
+  let lastSeparatorIndex = -1
+
+  for (const [index, character] of [...className].entries()) {
+    if (character === '[') {
+      bracketDepth += 1
+    } else if (character === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1)
+    } else if (character === ':' && bracketDepth === 0) {
+      lastSeparatorIndex = index
+    }
+  }
+
+  return lastSeparatorIndex === -1 ? className : className.slice(lastSeparatorIndex + 1)
+}
+
+function extractCssImageUri(body: string) {
+  const propertyNames = ['--svg', 'background-image', '-webkit-mask-image', 'mask-image']
+
+  for (const propertyName of propertyNames) {
+    const propertyIndex = body.toLowerCase().indexOf(propertyName)
+    if (propertyIndex === -1) {
+      continue
+    }
+
+    const urlStart = body.indexOf('url(', propertyIndex)
+    if (urlStart === -1) {
+      continue
+    }
+
+    const valueStart = urlStart + 'url('.length
+    const urlEnd = body.indexOf(')', valueStart)
+    if (urlEnd === -1) {
+      continue
+    }
+
+    return body
+      .slice(valueStart, urlEnd)
+      .trim()
+      .replace(/^['"]|['"]$/g, '')
+  }
+
+  return undefined
 }
 
 function parsePreviewHtml(
@@ -511,7 +773,7 @@ export function findArtifactForPage(route: string, inspection: ProjectInspection
 }
 
 export function findIconCssRules(icon: InspectorIcon, artifacts: CssArtifact[]): IconCssRule[] {
-  const classNames = [...icon.copies, ...icon.usedClasses]
+  const classNames = createIconPreviewClassCandidates(icon.prefix, icon.name, [...icon.copies, ...icon.usedClasses])
   const selectorFragments = classNames.flatMap((className) => [
     `.${className}`,
     `.${escapeCssClassName(className)}`,

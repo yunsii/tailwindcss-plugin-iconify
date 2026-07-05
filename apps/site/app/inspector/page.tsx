@@ -59,7 +59,7 @@ async function readDemoFixtureMode(mode: 'global' | 'page'): Promise<ProjectFile
     fileNames
       .filter((fileName) =>
         fileName === 'manifest.json'
-        || fileName === 'icons.html'
+        || fileName === 'catalog.json'
         || fileName.endsWith('.css'))
       .sort()
       .map(async (fileName) => createProjectFile(

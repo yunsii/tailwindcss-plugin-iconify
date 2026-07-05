@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { writeIconifyJSONs } from '../src/extensions/figma-icon-sets/node'
 
 describe('figma icon set writer', () => {
-  it('writes stable JSON without timestamp-only changes and renders searchable preview', async () => {
+  it('writes stable JSON without timestamp-only changes', async () => {
     const cwd = resolve(tmpdir(), `iconcat-figma-write-${process.pid}`)
     const outputDir = resolve(cwd, 'figma')
 
@@ -24,19 +24,11 @@ describe('figma icon set writer', () => {
     })
 
     const iconsJsonPath = resolve(outputDir, 'demo/icons.json')
-    const iconsHtmlPath = resolve(outputDir, 'icons.html')
     const firstJson = readFileSync(iconsJsonPath, 'utf8')
-    const firstHtml = readFileSync(iconsHtmlPath, 'utf8')
     const firstJsonStat = await stat(iconsJsonPath)
-    const firstHtmlStat = await stat(iconsHtmlPath)
 
     expect(firstJson).not.toContain('lastModified')
     expect(firstJson.indexOf('"alpha"')).toBeLessThan(firstJson.indexOf('"zeta"'))
-    expect(firstHtml).toContain('id="search"')
-    expect(firstHtml).toContain('id="custom-color"')
-    expect(firstHtml).toContain('data-copy="icon-[demo--alpha]"')
-    expect(firstHtml).toContain('data-copy="icon-demo--alpha"')
-    expect(firstHtml).toContain('data-search="alpha demo:alpha icon-[demo--alpha] icon-demo--alpha"')
 
     writeIconifyJSONs([createIconSet(222)], {
       mode: 'full-update',
@@ -44,12 +36,10 @@ describe('figma icon set writer', () => {
     })
 
     expect(readFileSync(iconsJsonPath, 'utf8')).toBe(firstJson)
-    expect(readFileSync(iconsHtmlPath, 'utf8')).toBe(firstHtml)
     expect((await stat(iconsJsonPath)).mtimeMs).toBe(firstJsonStat.mtimeMs)
-    expect((await stat(iconsHtmlPath)).mtimeMs).toBe(firstHtmlStat.mtimeMs)
   })
 
-  it('groups recolorable and fixed-color icons in the preview without splitting JSON', async () => {
+  it('can explicitly render a preview for recolorable and fixed-color icons', async () => {
     const cwd = resolve(tmpdir(), `iconcat-figma-write-color-preview-${process.pid}`)
     const outputDir = resolve(cwd, 'figma')
 
@@ -59,6 +49,7 @@ describe('figma icon set writer', () => {
     writeIconifyJSONs([createMixedColorIconSet()], {
       mode: 'full-update',
       outputDir,
+      preview: true,
     })
 
     const iconsJson = readFileSync(resolve(outputDir, 'demo/icons.json'), 'utf8')

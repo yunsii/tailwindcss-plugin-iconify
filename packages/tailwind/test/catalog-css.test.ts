@@ -114,11 +114,8 @@ describe('testing catalog plugin options', () => {
     expect(normalCSS).not.toContain('.icon-\\[mdi-light--home\\]')
     expect(normalCSS).toContain('.icon-\\[mdi-light--cog\\]')
 
-    const previewHtml = await readFile(resolve(cwd, '.iconcat/icons.html'), 'utf8')
-    expect(previewHtml).toContain('Iconcat extracted icons')
-    expect(previewHtml).toContain('data-copy="icon-[mdi-light--home]"')
-    expect(previewHtml).toContain('data-search="cog mdi-light:cog icon-[mdi-light--cog] icon-mdi-light--cog src/app/settings/page.tsx')
-    expect(previewHtml).toContain('src/app/layout.tsx')
+    const previewHtml = readFile(resolve(cwd, '.iconcat/icons.html'), 'utf8')
+    await expect(previewHtml).rejects.toThrow()
   })
 
   it('writes catalog CSS with a custom class prefix', async () => {
@@ -239,35 +236,13 @@ describe('testing catalog plugin options', () => {
     expect(pageCSS).toContain('.icon-\\[mdi-light--cog\\]')
     expect(settingsCSS).toContain('.icon-\\[mdi-light--calendar\\]')
 
-    const previewHtml = await readFile(resolve(cwd, '.iconcat/icons.html'), 'utf8')
-    expect(previewHtml).toContain('data-copy="icon-[mdi-light--calendar]"')
-    expect(previewHtml).toContain('src/app/settings/page.tsx')
-    expect(previewHtml).toContain('src/app/page.tsx')
+    const previewHtml = readFile(resolve(cwd, '.iconcat/icons.html'), 'utf8')
+    await expect(previewHtml).rejects.toThrow()
   })
 
-  it('can disable or relocate extracted icon previews', async () => {
-    const disabledCwd = resolve(tmpdir(), `iconcat-preview-disabled-${process.pid}`)
+  it('can explicitly write extracted icon previews', async () => {
     const customCwd = resolve(tmpdir(), `iconcat-preview-custom-${process.pid}`)
-    await rm(disabledCwd, { recursive: true, force: true })
     await rm(customCwd, { recursive: true, force: true })
-
-    await createIconcatCSSArtifact({
-      artifactMode: 'global',
-      output: '.iconcat/iconcat.[hash].css',
-      manifest: '.iconcat/manifest.json',
-      preview: false,
-    }).write({
-      cwd: disabledCwd,
-      catalog: {
-        version: 1,
-        icons: {
-          'mdi-light': ['home'],
-        },
-      },
-    })
-
-    const disabledPreview = readFile(resolve(disabledCwd, '.iconcat/icons.html'), 'utf8')
-    await expect(disabledPreview).rejects.toThrow()
 
     await createIconcatCSSArtifact({
       artifactMode: 'global',

@@ -63,6 +63,7 @@ export interface InspectorIcon {
   source: string
   svg?: string
   svgDataUri?: string
+  svgImageUri?: string
   usedClasses: string[]
 }
 

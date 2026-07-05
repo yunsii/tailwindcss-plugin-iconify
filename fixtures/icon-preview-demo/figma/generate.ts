@@ -44,7 +44,7 @@ export function generateFigmaIconPreviewDemo() {
     outputDir,
   })
 
-  return resolve(outputDir, 'icons.html')
+  return resolve(outputDir, 'figma-demo/icons.json')
 }
 
 function cloneMdiLightIcon(name: string) {
