@@ -15,6 +15,7 @@ import {
 import { cn } from '../../lib/cn'
 import { preloadCssPreview } from './css-preview-loader'
 import {
+  clearCachedDirectoryHandle,
   hasDirectoryReadPermission,
   loadCachedDirectoryHandle,
   storeCachedDirectoryHandle,
@@ -52,6 +53,7 @@ import type {
 const RESTORE_TIMEOUT_MS = 3500
 const INITIAL_ICON_RENDER_LIMIT = 180
 const ICON_RENDER_BATCH_SIZE = 240
+const DEFAULT_SOURCE_ID = 'demo-page'
 let hasCheckedCachedSource = false
 let cachedInspectorState: InspectorInitialState | undefined
 
@@ -129,7 +131,7 @@ export function ProjectInspector({
   initialSources: InspectorSource[]
 }) {
   const [initialState, setInitialState] = useState<InspectorInitialState>(() => cachedInspectorState || ({
-    activeSourceId: 'demo-page',
+    activeSourceId: DEFAULT_SOURCE_ID,
     sources: initialSources,
   }))
   const [restoreStatus, setRestoreStatus] = useState<'checking' | 'done'>(() => hasCheckedCachedSource ? 'done' : 'checking')
@@ -156,7 +158,7 @@ export function ProjectInspector({
 
     const timeoutId = window.setTimeout(() => {
       finishRestore({
-        activeSourceId: 'demo-page',
+        activeSourceId: DEFAULT_SOURCE_ID,
         error: 'Restoring the recent folder took too long. Use Import folder to load it again.',
         sources: initialSources,
       })
@@ -168,7 +170,7 @@ export function ProjectInspector({
 
         if (!directory || cancelled || completed) {
           finishRestore({
-            activeSourceId: 'demo-page',
+            activeSourceId: DEFAULT_SOURCE_ID,
             sources: initialSources,
           })
           return
@@ -176,7 +178,7 @@ export function ProjectInspector({
 
         if (!await hasDirectoryReadPermission(directory)) {
           finishRestore({
-            activeSourceId: 'demo-page',
+            activeSourceId: DEFAULT_SOURCE_ID,
             sources: initialSources,
             error: `Recent folder "${directory.name}" is saved, but the browser needs permission again. Use Import folder to restore it.`,
           })
@@ -197,7 +199,7 @@ export function ProjectInspector({
       } catch (cause) {
         const error = cause instanceof Error ? cause.message : 'Could not restore the recent project folder.'
         finishRestore({
-          activeSourceId: 'demo-page',
+          activeSourceId: DEFAULT_SOURCE_ID,
           error,
           sources: initialSources,
         })
@@ -584,6 +586,38 @@ function ProjectInspectorWorkspace({
     setMainView('icons')
   }
 
+  function deleteSource(sourceId: string) {
+    if (isDemoSource(sourceId)) {
+      return
+    }
+
+    setError(undefined)
+    startTransition(() => {
+      setSources((current) => {
+        const nextSources = current.filter((source) => source.id !== sourceId)
+        const nextActiveSourceId = activeSourceId === sourceId
+          ? DEFAULT_SOURCE_ID
+          : activeSourceId
+
+        cachedInspectorState = {
+          activeSourceId: nextActiveSourceId,
+          sources: nextSources,
+        }
+
+        return nextSources
+      })
+
+      if (activeSourceId === sourceId) {
+        setActiveSourceId(DEFAULT_SOURCE_ID)
+        resetInspectorState()
+      }
+    })
+
+    void clearCachedDirectoryHandle().catch((cause) => {
+      setError(cause instanceof Error ? cause.message : 'Could not clear the recent project folder cache.')
+    })
+  }
+
   function selectSource(sourceId: string) {
     setError(undefined)
     startTransition(() => {
@@ -661,6 +695,7 @@ function ProjectInspectorWorkspace({
           <div className='flex flex-wrap justify-end gap-2.5 max-tablet:w-full max-mobile:grid max-mobile:grid-cols-[minmax(0,1fr)_auto] max-mobile:gap-2'>
             <SourceSelector
               activeSourceId={activeSourceId}
+              onDelete={deleteSource}
               onSelect={selectSource}
               sources={sources}
             />
@@ -907,12 +942,18 @@ function upsertDirectorySource(sources: InspectorSource[], nextSource: Inspector
   ]
 }
 
+function isDemoSource(sourceId: string) {
+  return sourceId.startsWith('demo-')
+}
+
 function SourceSelector({
   activeSourceId,
+  onDelete,
   onSelect,
   sources,
 }: {
   activeSourceId: string
+  onDelete: (sourceId: string) => void
   onSelect: (sourceId: string) => void
   sources: InspectorSource[]
 }) {
@@ -935,25 +976,54 @@ function SourceSelector({
         className='w-[min(calc(var(--spacing)*90),calc(100vw-var(--spacing)*6))] border-iconcat-line bg-[color-mix(in_oklab,var(--color-fd-popover)_95%,transparent)] p-1.5 text-popover-foreground shadow-[0_calc(var(--spacing)*4)_calc(var(--spacing)*12)_color-mix(in_oklab,var(--color-fd-foreground)_14%,transparent)]'
       >
         <div className='grid gap-1'>
-          {sources.map((source) => (
-            <PopoverClose asChild key={source.id}>
-              <button
-                aria-current={source.id === activeSourceId ? 'true' : undefined}
-                className='grid min-h-12 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md border-0 bg-transparent px-2.5 py-2 text-left font-inherit text-popover-foreground hover:bg-primary/10 hover:text-primary aria-current:bg-primary/10 aria-current:text-primary'
-                type='button'
-                onClick={() => onSelect(source.id)}
+          {sources.map((source) => {
+            const canDelete = !isDemoSource(source.id)
+            const selected = source.id === activeSourceId
+
+            return (
+              <div
+                className={cn(
+                  'grid grid-cols-[minmax(0,1fr)_auto] items-stretch gap-1 rounded-md text-popover-foreground hover:bg-primary/10 hover:text-primary',
+                  selected ? 'bg-primary/10 text-primary' : '',
+                )}
+                key={source.id}
               >
-                <span className='min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold'>{source.title}</span>
-                <span className='text-xs font-semibold text-muted-foreground'>{source.inspection.mode}</span>
-                <span className='col-span-full text-sm text-muted-foreground'>
-                  {source.inspection.iconCount}
-                  {' icons · '}
-                  {source.inspection.artifacts.length}
-                  {' CSS files'}
-                </span>
-              </button>
-            </PopoverClose>
-          ))}
+                <PopoverClose asChild>
+                  <button
+                    aria-current={selected ? 'true' : undefined}
+                    className='grid min-h-12 cursor-pointer gap-1 rounded-md border-0 bg-transparent px-2.5 py-2 text-left font-inherit text-inherit'
+                    type='button'
+                    onClick={() => onSelect(source.id)}
+                  >
+                    <span className='min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold'>{source.title}</span>
+                    <span className='text-sm text-muted-foreground'>
+                      {source.inspection.mode}
+                      {' · '}
+                      {source.inspection.iconCount}
+                      {' icons · '}
+                      {source.inspection.artifacts.length}
+                      {' CSS files'}
+                    </span>
+                  </button>
+                </PopoverClose>
+                {canDelete
+                  ? (
+                      <PopoverClose asChild>
+                        <button
+                          aria-label={`Delete source ${source.title}`}
+                          className='grid min-h-12 w-10 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-destructive/10 hover:text-destructive'
+                          title={`Delete ${source.title}`}
+                          type='button'
+                          onClick={() => onDelete(source.id)}
+                        >
+                          <span className='icon-[mdi-light--delete] text-xl' aria-hidden='true' />
+                        </button>
+                      </PopoverClose>
+                    )
+                  : null}
+              </div>
+            )
+          })}
         </div>
       </PopoverContent>
     </Popover>

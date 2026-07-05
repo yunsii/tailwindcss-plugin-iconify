@@ -23,6 +23,15 @@ export async function storeCachedDirectoryHandle(handle: BrowserDirectoryHandle)
   await putValue(database, DIRECTORY_STORE, handle, RECENT_DIRECTORY_KEY)
 }
 
+export async function clearCachedDirectoryHandle() {
+  if (!canUseIndexedDb()) {
+    return
+  }
+
+  const database = await openDatabase()
+  await deleteValue(database, DIRECTORY_STORE, RECENT_DIRECTORY_KEY)
+}
+
 export async function hasDirectoryReadPermission(handle: BrowserDirectoryHandle) {
   if (!handle.queryPermission) {
     return true
@@ -69,6 +78,17 @@ function putValue(database: IDBDatabase, storeName: string, value: unknown, key:
 
     request.onerror = () => reject(request.error || new Error('Could not write inspector cache.'))
     transaction.onerror = () => reject(transaction.error || new Error('Could not write inspector cache.'))
+    transaction.oncomplete = () => resolve()
+  })
+}
+
+function deleteValue(database: IDBDatabase, storeName: string, key: string) {
+  return new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(storeName, 'readwrite')
+    const request = transaction.objectStore(storeName).delete(key)
+
+    request.onerror = () => reject(request.error || new Error('Could not clear inspector cache.'))
+    transaction.onerror = () => reject(transaction.error || new Error('Could not clear inspector cache.'))
     transaction.oncomplete = () => resolve()
   })
 }
