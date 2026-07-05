@@ -6,7 +6,7 @@
   "scripts": {
     "build": "pnpm run extract && next build && pnpm run install-iconcat-css",
     "dev": "next dev",
-    "extract": "iconcat extract",
+    "extract": "node ../../scripts/run-iconcat.mjs extract",
     "install-iconcat-css": "node scripts/install-iconcat-css.mjs",
     "typecheck": "next typegen && tsgo --noEmit"
   },

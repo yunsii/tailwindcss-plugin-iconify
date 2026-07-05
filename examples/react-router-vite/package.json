@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "extract": "iconcat extract",
+    "extract": "node ../../scripts/run-iconcat.mjs extract",
     "typecheck": "tsgo --noEmit"
   },
   "dependencies": {
