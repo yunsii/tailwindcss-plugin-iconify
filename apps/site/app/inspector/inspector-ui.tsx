@@ -3,7 +3,7 @@
 import { getCSSLanguageService } from 'monaco-editor/esm/external/vscode-css-languageservice/lib/esm/cssLanguageService.js'
 import { TextDocument } from 'monaco-editor/esm/external/vscode-css-languageservice/lib/esm/cssLanguageTypes.js'
 import dynamic from 'next/dynamic'
-import { memo } from 'react'
+import { memo, useSyncExternalStore } from 'react'
 
 import { SegmentControlButton, SegmentGroup } from '../../components/ui'
 import { cn } from '../../lib/cn'
@@ -142,9 +142,7 @@ function IconCardComponent({
       type='button'
     >
       <div className='grid size-11 place-items-center rounded-lg bg-muted/20 text-primary max-mobile:size-10 max-mobile:bg-transparent' aria-hidden='true'>
-        {icon.svgDataUri
-          ? <img className='size-8.5 max-mobile:size-8' alt='' src={icon.svgDataUri} />
-          : <span className='text-sm font-bold text-primary'>{icon.prefix}</span>}
+        <IconPreviewImage icon={icon} sizeClassName='size-8.5 max-mobile:size-8' />
       </div>
       <div className='grid min-w-0 gap-0.5'>
         <strong className='overflow-hidden text-ellipsis whitespace-nowrap text-sm font-semibold max-mobile:text-[length:calc(var(--spacing)*3.75)]' title={icon.name}>{icon.name}</strong>
@@ -293,9 +291,7 @@ export function IconDetail({
   return (
     <section className={`${panelClass} gap-3 border-b border-iconcat-line pb-4 last:border-b-0 last:pb-0 max-mobile:border-b-0 max-mobile:pb-0`}>
       <div className='grid h-31 place-items-center border-b border-iconcat-line bg-transparent text-primary max-mobile:h-19' aria-hidden='true'>
-        {icon.svgDataUri
-          ? <img className='size-18 max-mobile:size-12' alt='' src={icon.svgDataUri} />
-          : <span>{icon.prefix}</span>}
+        <IconPreviewImage icon={icon} sizeClassName='size-18 max-mobile:size-12' />
       </div>
       <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3'>
         <div className='grid min-w-0 gap-0.5'>
@@ -521,6 +517,8 @@ function CssCodeViewer({
 }: {
   value: string
 }) {
+  const theme = useMonacoTheme()
+
   return (
     <div className='css-editor-shell'>
       <CssEditor
@@ -539,11 +537,58 @@ function CssCodeViewer({
           tabSize: 2,
           wordWrap: 'on',
         }}
-        theme='vs'
+        theme={theme}
         value={value}
       />
     </div>
   )
+}
+
+function IconPreviewImage({
+  icon,
+  sizeClassName,
+}: {
+  icon: InspectorIcon
+  sizeClassName: string
+}) {
+  if (!icon.svgDataUri) {
+    return <span className='text-sm font-bold text-primary'>{icon.prefix}</span>
+  }
+
+  if (icon.colorMode === 'recolorable') {
+    return (
+      <span
+        className={cn('inline-block bg-current', sizeClassName)}
+        style={{
+          WebkitMask: `url("${icon.svgDataUri}") center / contain no-repeat`,
+          mask: `url("${icon.svgDataUri}") center / contain no-repeat`,
+        }}
+      />
+    )
+  }
+
+  return <img className={sizeClassName} alt='' src={icon.svgDataUri} />
+}
+
+function useMonacoTheme() {
+  const isDark = useSyncExternalStore(
+    (onStoreChange) => {
+      if (typeof document === 'undefined') {
+        return () => {}
+      }
+
+      const root = document.documentElement
+      const observer = new MutationObserver(onStoreChange)
+
+      observer.observe(root, { attributeFilter: ['class'], attributes: true })
+
+      return () => observer.disconnect()
+    },
+    () => document.documentElement.classList.contains('dark'),
+    () => false,
+  )
+
+  return isDark ? 'vs-dark' : 'vs'
 }
 
 function formatCssWithMonaco(css: string, file: string) {

@@ -79,7 +79,9 @@ export default function HomePage() {
             <span className='block text-primary'>Iconcat</span>
             <span className='block text-[color-mix(in_oklab,var(--color-fd-foreground)_88%,var(--iconcat-blue))]'>
               extracts
-              <em className='ml-[0.22em] inline-block rounded-lg bg-[linear-gradient(180deg,transparent_58%,color-mix(in_oklab,var(--iconcat-gold)_38%,transparent)_58%),color-mix(in_oklab,var(--color-fd-secondary)_46%,transparent)] text-[var(--iconcat-ink)] not-italic'>icon CSS</em>
+              <em className='relative isolate ml-[0.22em] inline-block rounded-lg text-[var(--iconcat-ink)] not-italic after:absolute after:inset-x-0 after:bottom-[0.06em] after:-z-10 after:h-[0.34em] after:rounded-md after:bg-iconcat-gold/35'>
+                icon CSS
+              </em>
             </span>
             <span className='block text-[color-mix(in_oklab,var(--color-fd-foreground)_74%,var(--color-fd-muted-foreground))]'>from reachable routes.</span>
           </h1>

@@ -48,6 +48,8 @@
   --iconcat-blue: #266a8f;
   --iconcat-gold: #bf7f2f;
   --iconcat-line: color-mix(in oklab, var(--color-fd-border) 82%, transparent);
+  --default-font-family: var(--font-sans);
+  --default-mono-font-family: var(--font-mono);
 }
 
 .dark {
@@ -72,10 +74,6 @@
   --iconcat-gold: #f3c982;
 }
 
-* {
-  box-sizing: border-box;
-}
-
 html {
   --font-sans:
     var(--iconcat-font-sans), var(--iconcat-font-cjk), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
@@ -85,7 +83,6 @@ html {
 }
 
 body {
-  margin: 0;
   color: var(--color-fd-foreground);
   background:
     radial-gradient(circle at 16% 0%, color-mix(in oklab, var(--color-fd-primary) 12%, transparent), transparent 28rem),
@@ -103,17 +100,6 @@ body {
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-}
-
-a {
-  color: inherit;
-}
-
-code,
-kbd,
-pre,
-samp {
-  font-family: var(--iconcat-font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 body:has(.home-shell) #nd-nav {
@@ -199,20 +185,6 @@ figure.iconcat-text-codeblock :where(code .line > span) {
   border: 1px solid var(--iconcat-line);
   border-radius: 8px;
   background: color-mix(in oklab, var(--color-fd-card) 86%, transparent);
-}
-
-.css-editor-shell .monaco-editor,
-.css-editor-shell .monaco-editor-background,
-.css-editor-shell .monaco-editor .margin {
-  background: color-mix(in oklab, var(--color-fd-card) 86%, transparent) !important;
-}
-
-.css-editor-shell .monaco-editor .line-numbers {
-  color: var(--color-fd-muted-foreground) !important;
-}
-
-.css-editor-shell .monaco-editor .current-line {
-  border-color: color-mix(in oklab, var(--color-fd-primary) 24%, transparent) !important;
 }
 
 .css-editor-fallback {

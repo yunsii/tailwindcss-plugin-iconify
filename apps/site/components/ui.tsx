@@ -92,7 +92,7 @@ function buttonClassName(variant: 'primary' | 'secondary' = 'primary') {
   return cn(
     'inline-flex min-h-10.5 items-center justify-center rounded-lg border px-4 font-bold no-underline transition hover:-translate-y-px',
     variant === 'primary'
-      ? 'border-[color-mix(in_oklab,var(--color-fd-primary)_74%,var(--color-fd-border))] bg-primary text-primary-foreground hover:bg-[color-mix(in_oklab,var(--color-fd-primary)_88%,black)]'
+      ? 'border-[#0b4f49] bg-[#0f766e] text-white shadow-[0_calc(var(--spacing)*2)_calc(var(--spacing)*7)_color-mix(in_oklab,#0f766e_28%,transparent)] hover:bg-[#0b4f49] hover:text-white'
       : 'border-iconcat-line bg-card/75 text-foreground',
   )
 }
