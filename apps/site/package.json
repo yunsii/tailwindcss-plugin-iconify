@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "pnpm run extract && next build && pnpm run install-iconcat-css",
+    "build": "pnpm run extract && pnpm run install-iconcat-css && next build",
     "dev": "next dev",
     "extract": "node ../../scripts/run-iconcat.mjs extract",
     "install-iconcat-css": "node scripts/install-iconcat-css.mjs",

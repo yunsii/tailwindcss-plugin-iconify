@@ -31,7 +31,7 @@ export default function ReportsPage() {
           routerType: 'App Router',
           cssHref: [getIconcatCSSHref(), getIconcatPageCSSHref(pageRoute)].filter(Boolean).join(' + '),
           cssFiles: getIconcatCSSFiles(pageRoute),
-          cssTarget: '.next/static/css/iconcat.[hash].css',
+          cssTarget: 'public/iconcat/iconcat.[hash].css',
           cssLoading: getIconcatCSSLoading('page manifest: global CSS in layout + page CSS from route and ancestors'),
           catalogMode: 'page icon CSS mode, nested segment layout',
           ...getIconcatIconSources(pageIconClasses),

@@ -43,7 +43,7 @@ export default function DashboardPage({
           routerType: 'Pages Router',
           cssHref: [iconcatCSSHref, iconcatPageCSSHref].filter(Boolean).join(' + '),
           cssFiles: iconcatCSSFiles,
-          cssTarget: '.next/static/css/iconcat.[hash].css',
+          cssTarget: 'public/iconcat/iconcat.[hash].css',
           cssLoading: getIconcatCSSLoading(
             'page manifest: global CSS in _document + page CSS in next/head',
             devIconClasses,

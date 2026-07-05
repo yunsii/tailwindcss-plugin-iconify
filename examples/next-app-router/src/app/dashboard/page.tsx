@@ -38,7 +38,7 @@ export default function DashboardPage() {
           routerType: 'App Router',
           cssHref: [getIconcatCSSHref(), getIconcatPageCSSHref(pageRoute)].filter(Boolean).join(' + '),
           cssFiles: getIconcatCSSFiles(pageRoute),
-          cssTarget: '.next/static/css/iconcat.[hash].css',
+          cssTarget: 'public/iconcat/iconcat.[hash].css',
           cssLoading: getIconcatCSSLoading('page manifest: global CSS in layout + page CSS in route'),
           catalogMode: `page icon CSS mode, ${dashboardConfigurableIcons.length} configurable icons`,
           configurableIconItems: [

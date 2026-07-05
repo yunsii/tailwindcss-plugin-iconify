@@ -86,7 +86,7 @@ app build
 ├─ Tailwind main CSS
 │  └─ application utilities, layout, and component styles
 ├─ framework static output
-│  ├─ Next.js: .next/static/css/iconcat.[hash].css
+│  ├─ Next.js: public/iconcat/iconcat.[hash].css
 │  └─ Vite: dist/assets/iconcat.[hash].css
 ├─ .iconcat/iconcat.[hash-a].css
 │  └─ shell/layout icon selectors, referenced as manifest.files.priority
@@ -106,8 +106,8 @@ content-hashed, and both CSS and manifest writes use same-directory temporary
 files followed by atomic rename. The manifest is written last, so the framework
 never observes a manifest that points at a half-written stylesheet.
 
-- Next.js examples link `assetPrefix + /_next/static/css/iconcat.[hash].css`
-  and install the extracted CSS into `.next/static/css` after `next build`.
+- Next.js examples link `assetPrefix + /iconcat/iconcat.[hash].css`
+  and install the extracted CSS into `public/iconcat` before `next build`.
 - Vite examples link `base + /assets/iconcat.[hash].css` and emit the extracted
   CSS as a Rollup asset during `vite build`.
 - Development keeps using Tailwind's dynamic icon selectors and does not run
@@ -156,7 +156,7 @@ createIconcatCSSArtifact({
   artifactMode: 'global',
   output: '.iconcat/iconcat.[hash].css',
   manifest: '.iconcat/manifest.json',
-  publicPath: '/_next/static/css',
+  publicPath: '/iconcat',
 })
 ```
 
@@ -168,7 +168,7 @@ createIconcatCSSArtifact({
   artifactMode: 'page',
   output: '.iconcat/iconcat.[hash].css',
   manifest: '.iconcat/manifest.json',
-  publicPath: '/_next/static/css',
+  publicPath: '/iconcat',
 })
 ```
 
@@ -210,13 +210,13 @@ The manifest shape is:
     "priority": {
       "file": "iconcat.5b60030fc4.css",
       "hash": "5b60030fc4",
-      "href": "/_next/static/css/iconcat.5b60030fc4.css",
+      "href": "/iconcat/iconcat.5b60030fc4.css",
       "icons": 1
     },
     "normal": {
       "file": "iconcat.0da9d37a19.css",
       "hash": "0da9d37a19",
-      "href": "/_next/static/css/iconcat.0da9d37a19.css",
+      "href": "/iconcat/iconcat.0da9d37a19.css",
       "icons": 5
     }
   },
@@ -252,7 +252,7 @@ The page manifest keeps global files separate from page files:
     {
       "file": "iconcat.5b60030fc4.css",
       "hash": "5b60030fc4",
-      "href": "/_next/static/css/iconcat.5b60030fc4.css",
+      "href": "/iconcat/iconcat.5b60030fc4.css",
       "icons": 1,
       "priority": true
     }
@@ -262,7 +262,7 @@ The page manifest keeps global files separate from page files:
       {
         "file": "iconcat.0da9d37a19.css",
         "hash": "0da9d37a19",
-        "href": "/_next/static/css/iconcat.0da9d37a19.css",
+        "href": "/iconcat/iconcat.0da9d37a19.css",
         "icons": 2
       }
     ]
@@ -447,10 +447,10 @@ API. Iconcat therefore keeps Next.js integration explicit and serial for now:
 ```mermaid
 flowchart TD
   A[iconcat extract] --> B[.iconcat manifest and hashed CSS]
-  B --> C[next build]
-  C --> D[installNextIconcatCSS copies CSS into .next/static/css]
+  B --> C[installNextIconcatCSS copies CSS into public/iconcat]
+  C --> D[next build]
   D --> E[App Router layout or Pages Document reads priority hrefs]
-  E --> F[HTML links assetPrefix + /_next/static/css/iconcat.hash.css]
+  E --> F[HTML links assetPrefix + /iconcat/iconcat.hash.css]
 ```
 
 The recommended Next.js public path is:
@@ -463,17 +463,23 @@ const publicPath = createNextIconcatPublicPath({
 })
 ```
 
-The CSS should be installed into `.next/static/css` because Next's
-`assetPrefix` is designed around `/_next/static` assets. It should not be put
-under `public/iconcat` for production output: files in `public` require callers
-to add any CDN prefix themselves, while `/_next/static` matches the asset shape
-that users already configure for Next build artifacts.
+The CSS should be installed into `public/iconcat` before `next build` so Next
+and Vercel include it in the production output. The manifest href should point
+at `createNextIconcatPublicPath()`, which defaults to `/iconcat` and still
+accepts an asset prefix when the app deploys behind one.
+
+Iconcat does not mutate Next's internal build manifests. Pages Router CSS is
+tracked through manifests such as `BUILD_MANIFEST` and `DYNAMIC_CSS_MANIFEST`,
+and App Router CSS also involves client reference manifests. Those files are
+generated from Next's own compilation graph; post-build edits would be
+unsupported and brittle. Iconcat instead owns its `.iconcat/manifest.json` and
+links a public static asset from framework integration code.
 
 TODO: investigate a Next.js build wrapper that starts Iconcat extraction in
 parallel with `next build`, then blocks manifest reads before App Router layout
 or Pages Router `_document` emits the stylesheet link. The wrapper must protect
 against stale manifests, expose a stable await boundary for both routers, and
-still install the final CSS into `.next/static/css`.
+still install the final CSS into `public/iconcat` before `next build`.
 
 ### Why Not Loader, SWC, or Turbopack Rules
 

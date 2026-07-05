@@ -17,6 +17,10 @@ import type { Head } from 'next/document'
 
 export interface NextIconcatPublicPathOptions {
   assetPrefix?: string
+  publicPath?: string
+  /**
+   * @deprecated Use publicPath instead. Kept for source compatibility.
+   */
   nextStaticCSSPath?: string
 }
 
@@ -27,7 +31,7 @@ export function createNextIconcatPublicPath(
 ) {
   return joinPublicPath(
     options.assetPrefix || '',
-    options.nextStaticCSSPath || '/_next/static/css',
+    options.publicPath || options.nextStaticCSSPath || '/iconcat',
   )
 }
 
@@ -92,7 +96,7 @@ export function installNextIconcatCSS(
 ) {
   return installIconcatCSS({
     ...options,
-    targetDir: options.targetDir || '.next/static/css',
+    targetDir: options.targetDir || 'public/iconcat',
   })
 }
 

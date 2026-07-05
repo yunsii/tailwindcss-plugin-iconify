@@ -117,13 +117,13 @@ Global mode manifest shape:
     "priority": {
       "file": "iconcat.5b60030fc4.css",
       "hash": "5b60030fc4",
-      "href": "/_next/static/css/iconcat.5b60030fc4.css",
+      "href": "/iconcat/iconcat.5b60030fc4.css",
       "icons": 1
     },
     "normal": {
       "file": "iconcat.f3fac45070.css",
       "hash": "f3fac45070",
-      "href": "/_next/static/css/iconcat.f3fac45070.css",
+      "href": "/iconcat/iconcat.f3fac45070.css",
       "icons": 5
     }
   },
@@ -141,7 +141,7 @@ Page mode manifest shape:
     {
       "file": "iconcat.5b60030fc4.css",
       "hash": "5b60030fc4",
-      "href": "/_next/static/css/iconcat.5b60030fc4.css",
+      "href": "/iconcat/iconcat.5b60030fc4.css",
       "icons": 1,
       "priority": true
     }
@@ -151,7 +151,7 @@ Page mode manifest shape:
       {
         "file": "iconcat.f3fac45070.css",
         "hash": "f3fac45070",
-        "href": "/_next/static/css/iconcat.f3fac45070.css",
+        "href": "/iconcat/iconcat.f3fac45070.css",
         "icons": 5
       }
     ]
@@ -186,7 +186,7 @@ Next App Router uses React's managed stylesheet model. Iconcat App Router
 helpers render:
 
 ```tsx
-<link rel='stylesheet' href='/_next/static/css/iconcat.hash.css' precedence='next' />
+<link rel='stylesheet' href='/iconcat/iconcat.hash.css' precedence='next' />
 ```
 
 React serializes `precedence` as `data-precedence` in HTML and uses it for
@@ -200,8 +200,8 @@ Recommended build sequence:
 
 ```bash
 pnpm run extract
-next build
 node scripts/install-iconcat-css.mjs
+next build
 ```
 
 Recommended public path:
@@ -606,8 +606,8 @@ Next.js:
 
 - use `createNextIconcatPublicPath()`;
 - include `assetPrefix` when configured;
-- install files into `.next/static/css`;
-- link `/_next/static/css/iconcat.[hash].css`.
+- install files into `public/iconcat`;
+- link `/iconcat/iconcat.[hash].css`.
 
 Vite:
 
@@ -615,9 +615,9 @@ Vite:
 - emit CSS through Rollup assets;
 - link `/assets/iconcat.[hash].css` by default.
 
-Iconcat should not copy production CSS into Next's `public` directory. Next's
-`assetPrefix` is designed around `/_next/static` assets, while `public` files
-require each caller to apply CDN prefix behavior manually.
+Iconcat copies production CSS into Next's `public/iconcat` directory before
+`next build`. This avoids writing into `.next`, which Next can clean during
+build and which Vercel may collect before post-build scripts run.
 
 ## Current Example Commands
 
