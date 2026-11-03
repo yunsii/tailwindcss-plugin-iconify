@@ -136,6 +136,15 @@ aligned with Tailwind. Iconcat reads the metadata attached by
 artifact options. The extractor then full-matches legal Tailwind icon class
 forms, including variant prefixes such as `hover:icon-[mdi-light--home]`.
 
+For Tailwind v3 configs, `tailwind.icons.css` also carries the loaded config.
+The CSS artifact compiles the class names recorded in the catalog
+(`icon-mdi-light--home`, `icon-[mdi-light--home]`, `before:`, `rtl:`, custom
+variants, `!`) through that config once, then splits the rules per CSS file, so
+selectors match the project's main CSS. Icons without a recorded class name
+(allowlist, string literals) get both `icon-mdi-light--home` and
+`icon-[mdi-light--home]`. Without a v3 config (including Tailwind v4 CSS-first
+projects), every icon gets those two selectors without variants.
+
 For Tailwind v4 CSS-first projects, use the async API with a CSS entry:
 
 ```ts

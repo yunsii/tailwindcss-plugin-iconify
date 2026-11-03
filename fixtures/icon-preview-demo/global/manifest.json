@@ -3,15 +3,15 @@
   "mode": "global",
   "files": {
     "priority": {
-      "file": "iconcat.a9678706db.css",
-      "hash": "a9678706db",
-      "href": "/assets/iconcat.a9678706db.css",
+      "file": "iconcat.0b0a36b948.css",
+      "hash": "0b0a36b948",
+      "href": "/assets/iconcat.0b0a36b948.css",
       "icons": 1
     },
     "normal": {
-      "file": "iconcat.9cbbc4541f.css",
-      "hash": "9cbbc4541f",
-      "href": "/assets/iconcat.9cbbc4541f.css",
+      "file": "iconcat.ab74fcb898.css",
+      "hash": "ab74fcb898",
+      "href": "/assets/iconcat.ab74fcb898.css",
       "icons": 4
     }
   },
@@ -19,25 +19,25 @@
     "files": {
       "src/app/page.tsx": [
         {
-          "file": "iconcat.4bc900b1cf.css",
-          "hash": "4bc900b1cf",
-          "href": "/assets/iconcat.4bc900b1cf.css",
+          "file": "iconcat.799fba1df4.css",
+          "hash": "799fba1df4",
+          "href": "/assets/iconcat.799fba1df4.css",
           "icons": 4
         }
       ]
     },
     "icons": {
       "logos:react": [
-        "iconcat.4bc900b1cf.css"
+        "iconcat.799fba1df4.css"
       ],
       "logos:vue": [
-        "iconcat.4bc900b1cf.css"
+        "iconcat.799fba1df4.css"
       ],
       "mdi-light:account": [
-        "iconcat.4bc900b1cf.css"
+        "iconcat.799fba1df4.css"
       ],
       "mdi-light:bell": [
-        "iconcat.4bc900b1cf.css"
+        "iconcat.799fba1df4.css"
       ]
     }
   },

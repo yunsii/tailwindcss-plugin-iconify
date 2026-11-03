@@ -13,7 +13,11 @@ import {
 } from './metadata'
 
 import type { IconifyPluginLoaderOptions } from './loader'
-import type { IconsOptions, StaticIconsOptions } from './options'
+import type {
+  IconcatTailwindRenderOptions,
+  IconsOptions,
+  StaticIconsOptions,
+} from './options'
 
 const packageRequire = createRequire(import.meta.url)
 const TAILWIND_NODE_PACKAGE = '@tailwindcss/node'
@@ -43,7 +47,7 @@ export interface IconcatTailwindIconsConfig extends IconifyPluginLoaderOptions {
 export interface IconcatTailwindIconsPreset {
   tailwind: IconsOptions
   extractor: IconcatTailwindExtractorOptions
-  css: StaticIconsOptions
+  css: StaticIconsOptions & IconcatTailwindRenderOptions
 }
 
 export interface IconcatTailwindConfigResult {
@@ -144,8 +148,10 @@ export async function fromTailwindConfig(
     if (args.options.css) {
       const v4Result = await fromTailwindCss(args.options.css, args.options)
       if (v4Result?.content.length) {
+        // The main CSS is compiled by Tailwind v4, so a v3 config must not
+        // render the icon CSS.
         return {
-          ...configResult,
+          ...withoutTailwindRenderTarget(configResult),
           content: v4Result.content,
         }
       }
@@ -400,9 +406,52 @@ function createIconcatTailwindConfigResult(
     content: resolveTailwindContent(config, context),
     ...(metadata
       ? {
-          icons: defineIconcatTailwindIcons(metadata.options),
+          icons: withTailwindRenderTarget(
+            defineIconcatTailwindIcons(metadata.options),
+            config,
+            context,
+          ),
         }
       : {}),
+  }
+}
+
+/**
+ * Render catalog CSS with the same Tailwind v3 config, so recorded class names
+ * such as `icon-mdi--home` or `before:icon-[mdi--home]` get the same
+ * selectors as the project's main CSS.
+ */
+function withTailwindRenderTarget(
+  preset: IconcatTailwindIconsPreset,
+  config: TailwindConfigLike,
+  context: TailwindConfigContext,
+): IconcatTailwindIconsPreset {
+  return {
+    ...preset,
+    css: {
+      ...preset.css,
+      tailwind: {
+        config,
+        cwd: context.configFile ? dirname(context.configFile) : context.cwd,
+      },
+    },
+  }
+}
+
+function withoutTailwindRenderTarget(
+  result: IconcatTailwindConfigResult,
+): IconcatTailwindConfigResult {
+  if (!result.icons?.css.tailwind) {
+    return result
+  }
+
+  const { tailwind: _tailwind, ...css } = result.icons.css
+  return {
+    ...result,
+    icons: {
+      ...result.icons,
+      css,
+    },
   }
 }
 

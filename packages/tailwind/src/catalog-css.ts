@@ -16,6 +16,7 @@ import {
   normalizeIconcatCatalog,
 } from '@iconcat/core'
 import { getIconsCSS } from '@iconify/utils/lib/css/icons'
+import consola from 'consola'
 
 import type {
   IconcatCatalog,
@@ -29,12 +30,19 @@ import {
 } from './helpers/icon-preview'
 import { detectIconCSSMode } from './icon-css-mode'
 import { ensureLoadIconSet } from './loader'
+import { createTailwindIconCSSRenderer } from './tailwind-render'
 
 import type { IconPreviewIcon, IconPreviewSet } from './helpers/icon-preview'
 import type { IconcatIconifyJSON } from './loader'
-import type { IconCatalogInput, StaticIconsOptions } from './options'
+import type {
+  IconCatalogInput,
+  IconcatTailwindRenderOptions,
+  StaticIconsOptions,
+} from './options'
 
-export interface IconcatCSSArtifactOptions extends StaticIconsOptions {
+export interface IconcatCSSArtifactOptions
+  extends StaticIconsOptions,
+  IconcatTailwindRenderOptions {
   artifactMode?: 'catalog' | 'global' | 'page'
   autoGlobalCommonNextAppLayouts?: boolean
   autoGlobalNextPagesApp?: boolean
@@ -61,7 +69,11 @@ export function generateIconcatCSS(
 ) {
   const icons = normalizeCatalogInput(catalog)
   const classPrefix = options.prefix || 'icon'
-  const iconSelector = `.${classPrefix}-\\[{prefix}--{name}\\]`
+  // Static (`icon-mdi--home`) and arbitrary (`icon-[mdi--home]`) class names.
+  const iconSelector = [
+    `.${classPrefix}-{prefix}--{name}`,
+    `.${classPrefix}-\\[{prefix}--{name}\\]`,
+  ].join(', ')
 
   return Object.entries(icons)
     .map(([prefix, names]) => {
@@ -210,7 +222,8 @@ export function createIconcatCSSArtifact(
 
       const catalog = addIconSetMetadataToCatalog(result.catalog, options)
       await writeCatalogIfNeeded(result, catalog)
-      const css = generateIconcatCSS(catalog, options)
+      const render = await createIconCSSRenderer(catalog, options)
+      const css = render(catalog.icons)
       const cwd = result.cwd || process.cwd()
       const hash = createHash('sha256')
         .update(css)
@@ -275,6 +288,7 @@ async function writeGlobalCSSArtifact(
   const outputDirectory = dirname(resolve(cwd, output))
   const catalog = addIconSetMetadataToCatalog(result.catalog, options)
   await writeCatalogIfNeeded(result, catalog)
+  const render = await createIconCSSRenderer(catalog, options)
   const files: Record<string, {
     file: string
     hash: string
@@ -294,7 +308,7 @@ async function writeGlobalCSSArtifact(
     catalog,
     cwd,
     entries: Object.entries(catalog.entries || {}),
-    options,
+    render,
     output,
     publicPath,
     writtenByHash,
@@ -308,7 +322,7 @@ async function writeGlobalCSSArtifact(
     const written = await writeCSSLayer({
       cwd,
       icons: layer.icons,
-      options,
+      render,
       output,
       publicPath,
       writtenByHash,
@@ -368,6 +382,7 @@ async function writePageCSSArtifact(
   const outputDirectory = dirname(resolve(cwd, output))
   const catalog = addIconSetMetadataToCatalog(result.catalog, options)
   await writeCatalogIfNeeded(result, catalog)
+  const render = await createIconCSSRenderer(catalog, options)
   const routes = getPageModeRoutes(catalog)
   const autoGlobalEntries = options.autoGlobalCommonNextAppLayouts === false
     ? new Set<string>()
@@ -392,7 +407,7 @@ async function writePageCSSArtifact(
     catalog,
     cwd,
     entries: pageEntries,
-    options,
+    render,
     output,
     publicPath,
     writtenByHash,
@@ -402,7 +417,7 @@ async function writePageCSSArtifact(
   const globalFile = await writeCSSLayer({
     cwd,
     icons: globalIcons,
-    options,
+    render,
     output,
     priority: true,
     publicPath,
@@ -419,7 +434,7 @@ async function writePageCSSArtifact(
     const written = await writeCSSLayer({
       cwd,
       icons: pageIcons,
-      options,
+      render,
       output,
       priority: entry.priority,
       publicPath,
@@ -612,18 +627,15 @@ async function writeCSSLayer(
   input: {
     cwd: string
     icons: IconCatalogInput
-    options: IconcatCSSArtifactOptions
     output: string
     priority?: boolean
+    render: IconCSSRenderer
     publicPath: string
     writtenByHash: Map<string, WrittenCSSFile>
     writtenFiles: Map<string, string>
   },
 ) {
-  const css = generateIconcatCSS({
-    version: 1,
-    icons: normalizeCatalogInput(input.icons),
-  }, input.options)
+  const css = input.render(input.icons)
   const icons = countIcons(input.icons)
 
   if (!css) {
@@ -665,9 +677,9 @@ async function writeAllowlistCSSArtifact(
     catalog: IconcatCatalog
     cwd: string
     entries: Array<[string, NonNullable<IconcatCatalog['entries']>[string]]>
-    options: IconcatCSSArtifactOptions
     output: string
     publicPath: string
+    render: IconCSSRenderer
     writtenByHash: Map<string, WrittenCSSFile>
     writtenFiles: Map<string, string>
   },
@@ -683,7 +695,7 @@ async function writeAllowlistCSSArtifact(
     const written = await writeCSSLayer({
       cwd: input.cwd,
       icons: allowlistIcons,
-      options: input.options,
+      render: input.render,
       output: input.output,
       publicPath: input.publicPath,
       writtenByHash: input.writtenByHash,
@@ -712,6 +724,136 @@ async function writeAllowlistCSSArtifact(
         .map(([icon, files]) => [icon, [...new Set(files)].sort()]),
     ),
   }
+}
+
+/** Render CSS for a set of catalog icons (one CSS layer). */
+type IconCSSRenderer = (icons: IconCatalogInput) => string
+
+/**
+ * With a Tailwind render target, icon CSS is rendered from the class names
+ * recorded in the catalog (variants, `!important`, static and arbitrary forms)
+ * through the project's Tailwind config. Otherwise, or when Tailwind cannot be
+ * resolved, icons get static and arbitrary selectors without variants.
+ */
+async function createIconCSSRenderer(
+  catalog: IconcatCatalog,
+  options: IconcatCSSArtifactOptions,
+): Promise<IconCSSRenderer> {
+  const fallback: IconCSSRenderer = (icons) => generateIconcatCSS(icons, options)
+
+  if (!options.tailwind) {
+    return fallback
+  }
+
+  const classPrefix = options.prefix || 'icon'
+  const candidatesByIcon = getRecordedIconCandidates(catalog, classPrefix)
+  const fallbackIcons = new Set<string>()
+  let batch = 0
+  const renderer = await createTailwindIconCSSRenderer(options.tailwind, (rendered) => {
+    batch += 1
+
+    if (batch === 1) {
+      return [...new Set([...candidatesByIcon.values()].flatMap((candidates) => [...candidates]))].sort()
+    }
+
+    if (batch > 2) {
+      return []
+    }
+
+    // Icons whose recorded class names produced no CSS (for example a class
+    // name Tailwind does not parse) get the base class names as a fallback.
+    const extra = new Set<string>()
+    for (const [icon, candidates] of candidatesByIcon) {
+      if ([...candidates].some((candidate) => rendered.has(candidate))) {
+        continue
+      }
+
+      fallbackIcons.add(icon)
+      for (const candidate of getBaseIconCandidates(icon, classPrefix)) {
+        if (!candidates.has(candidate)) {
+          candidates.add(candidate)
+          extra.add(candidate)
+        }
+      }
+    }
+
+    return [...extra].sort()
+  })
+
+  if (!renderer) {
+    return fallback
+  }
+
+  const missing = [...fallbackIcons].filter((icon) =>
+    ![...candidatesByIcon.get(icon) || []].some((candidate) => renderer.rendered.has(candidate)))
+  if (missing.length) {
+    consola.withTag('iconcat').warn(
+      `Tailwind produced no CSS for ${missing.length} icon(s): ${
+        missing.slice(0, 10).join(', ')
+      }${missing.length > 10 ? ', ...' : ''}`,
+    )
+  }
+
+  return (icons) => {
+    const candidates = new Set<string>()
+
+    for (const icon of formatCatalogIconNames(icons)) {
+      for (const candidate of candidatesByIcon.get(icon) || getBaseIconCandidates(icon, classPrefix)) {
+        candidates.add(candidate)
+      }
+    }
+
+    return candidates.size ? renderer.render(candidates) : ''
+  }
+}
+
+/**
+ * Class names per `prefix:name`, merged across entries. Icons used without a
+ * recorded class name in some entry (allowlist, string literals,
+ * `defineIconcatIcons()`) also get the base `icon-mdi--home` and
+ * `icon-[mdi--home]` class names, since runtime code may build either.
+ */
+function getRecordedIconCandidates(
+  catalog: IconcatCatalog,
+  classPrefix: string,
+) {
+  const candidatesByIcon = new Map<string, Set<string>>()
+  const add = (icon: string, candidates: Iterable<string>) => {
+    const set = candidatesByIcon.get(icon) || new Set<string>()
+    for (const candidate of candidates) {
+      set.add(candidate)
+    }
+    candidatesByIcon.set(icon, set)
+  }
+  const entries = Object.values(catalog.entries || {})
+
+  for (const entry of entries) {
+    const allowlist = new Set(formatCatalogIconNames(entry.allowlistIcons || {}))
+
+    for (const icon of formatCatalogIconNames(entry.icons)) {
+      const recorded = entry.classNames?.[icon] || []
+      add(icon, recorded)
+
+      if (!recorded.length || allowlist.has(icon)) {
+        add(icon, getBaseIconCandidates(icon, classPrefix))
+      }
+    }
+  }
+
+  for (const icon of formatCatalogIconNames(catalog.icons)) {
+    if (!candidatesByIcon.has(icon)) {
+      add(icon, getBaseIconCandidates(icon, classPrefix))
+    }
+  }
+
+  return candidatesByIcon
+}
+
+function getBaseIconCandidates(icon: string, classPrefix: string) {
+  const separator = icon.indexOf(':')
+  const value = `${icon.slice(0, separator)}--${icon.slice(separator + 1)}`
+
+  return [`${classPrefix}-${value}`, `${classPrefix}-[${value}]`]
 }
 
 function getDefaultCatalogIcons(catalog: IconcatCatalog) {

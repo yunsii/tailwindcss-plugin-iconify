@@ -20,6 +20,30 @@ export interface StaticIconsOptions
 }
 
 /**
+ * Tailwind v3 project used to render catalog CSS from recorded class names.
+ */
+export interface IconcatTailwindRenderTarget {
+  /** Loaded Tailwind config, including `icons()` and custom variants. */
+  config: object
+  /** Directory used to resolve the project's `tailwindcss`. */
+  cwd?: string
+}
+
+/**
+ * Options for catalog CSS rendered through the project's Tailwind config.
+ */
+export interface IconcatTailwindRenderOptions {
+  /**
+   * Render icon CSS with the project's Tailwind v3 config from the class names
+   * recorded in the catalog (`icon-mdi--home`, `before:icon-[mdi--home]`, ...),
+   * so selectors match the project's main CSS. `fromTailwindConfigSync()` sets
+   * it for v3 configs. Without it, each icon gets `icon-mdi--home` and
+   * `icon-[mdi--home]` selectors without variants.
+   */
+  tailwind?: IconcatTailwindRenderTarget
+}
+
+/**
  * Options for runtime icon class names
  */
 export interface DynamicIconsOptions
