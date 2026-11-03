@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { IconcatCSSManifest } from '@iconcat/adapter-utils'
 import type { ReactNode } from 'react'
 
+import { prefixIconcatCSSLinks, prefixIconcatHref } from '../src/css-links'
 import { createIconcatDocumentHead } from '../src/index'
 import { placeIconcatStylesheetsBeforeNextCSS } from '../src/place-stylesheets'
 
@@ -36,28 +37,39 @@ const splitManifest: IconcatCSSManifest = {
   },
 }
 
-/** Stands in for `next/document` Head; only `getCssLinks` and props are used. */
+interface FakeHtmlContext {
+  assetPrefix?: string
+}
+
+/**
+ * Stands in for `next/document` Head; only `getCssLinks`, props and the
+ * `HtmlContext` value (`this.context`) are used. Like Next, its own CSS href
+ * is `${assetPrefix}/_next/${file}`.
+ */
 class FakeHead {
+  context: FakeHtmlContext
   props: { nonce?: string }
-  constructor(props: { nonce?: string }) {
+  constructor(props: { nonce?: string }, context: FakeHtmlContext = {}) {
     this.props = props
+    this.context = context
   }
 
   getCssLinks(): ReactNode[] {
-    return [<link href='/_next/static/css/app.css' key='app' rel='stylesheet' />]
+    return [<link href={`${this.context.assetPrefix || ''}/_next/static/css/app.css`} key='app' rel='stylesheet' />]
   }
 }
 
 function renderHead(
   options: Parameters<typeof createIconcatDocumentHead>[1],
   props: { nonce?: string } = {},
+  context?: FakeHtmlContext,
 ) {
   const IconcatHead = createIconcatDocumentHead(FakeHead as unknown as NextDocumentHead, {
     cwd,
     ...options,
-  }) as unknown as new (props: { nonce?: string }) => FakeHead
+  }) as unknown as new (props: { nonce?: string }, context?: FakeHtmlContext) => FakeHead
 
-  return renderToStaticMarkup(<head>{new IconcatHead(props).getCssLinks()}</head>)
+  return renderToStaticMarkup(<head>{new IconcatHead(props, context).getCssLinks()}</head>)
 }
 
 beforeAll(async () => {
@@ -111,6 +123,89 @@ describe('createIconcatDocumentHead', () => {
 
     expect(html).toContain('<script async="" src="/iconcat/loader.js"></script>')
     expect(html).not.toContain('loadIconcatDeferredCSS')
+  })
+})
+
+describe('createIconcatDocumentHead documentAssetPrefix', () => {
+  const cdn = 'https://cdn.example.com/test123'
+
+  it('prefixes every Iconcat href with the document assetPrefix, before Next CSS', () => {
+    const html = renderHead(
+      { deferPaint: true, documentAssetPrefix: true },
+      { nonce: 'n0nce' },
+      { assetPrefix: `${cdn}/` },
+    )
+
+    expect(html).toBe(
+      '<head>'
+      + `<link as="style" href="${cdn}/iconcat/iconcat.p.css" rel="preload"/>`
+      + `<link as="style" href="${cdn}/iconcat/iconcat.x.css" rel="preload"/>`
+      + `<link href="${cdn}/iconcat/iconcat.p.css" rel="stylesheet"/>`
+      + `<link href="${cdn}/iconcat/iconcat.l.css" rel="stylesheet"/>`
+      + `<noscript data-iconcat-paint="${cdn}/iconcat/iconcat.x.css"><link href="${cdn}/iconcat/iconcat.x.css" rel="stylesheet"/></noscript>`
+      + `<script nonce="n0nce">${iconcatDeferredCSSLoaderScript}</script>`
+      // FakeHead does not trim the slash; Next normalizes its config instead.
+      + `<link href="${cdn}//_next/static/css/app.css" rel="stylesheet"/>`
+      + '</head>',
+    )
+  })
+
+  it('lets the loader insert the prefixed paint stylesheet after its layout', () => {
+    const html = renderHead({ deferPaint: true, documentAssetPrefix: true }, {}, { assetPrefix: cdn })
+    // With scripting enabled, `<noscript>` content stays text as in browsers,
+    // and the inline loader in the rendered head runs.
+    const dom = new JSDOM(`<!doctype html><html>${html}<body></body></html>`, { runScripts: 'dangerously' })
+    const { document } = dom.window
+    document.head.querySelector('script')!.remove()
+
+    expect(Array.from(document.head.children).map((el) =>
+      `${el.tagName.toLowerCase()}:${el.getAttribute('rel') ?? ''}:${el.getAttribute('href') ?? el.getAttribute('data-iconcat-paint')}`)).toEqual([
+      `link:preload:${cdn}/iconcat/iconcat.p.css`,
+      `link:preload:${cdn}/iconcat/iconcat.x.css`,
+      `link:stylesheet:${cdn}/iconcat/iconcat.p.css`,
+      `link:stylesheet:${cdn}/iconcat/iconcat.l.css`,
+      `link:stylesheet:${cdn}/iconcat/iconcat.x.css`,
+      `noscript::${cdn}/iconcat/iconcat.x.css`,
+      `link:stylesheet:${cdn}/_next/static/css/app.css`,
+    ])
+  })
+
+  it('keeps the output unchanged for an empty prefix or without the option', () => {
+    const plain = renderHead({ deferPaint: true })
+
+    expect(renderHead({ deferPaint: true, documentAssetPrefix: true }, {}, { assetPrefix: '' })).toBe(plain)
+    expect(renderHead({ deferPaint: true, documentAssetPrefix: true }, {}, {})).toBe(plain)
+    expect(renderHead({ deferPaint: true, documentAssetPrefix: true })).toBe(plain)
+    // Without the option the context is ignored; only Next's own link moves.
+    expect(renderHead({ deferPaint: true }, {}, { assetPrefix: cdn }))
+      .toBe(plain.replace('/_next/static/css/app.css', `${cdn}/_next/static/css/app.css`))
+  })
+})
+
+describe('prefixIconcatHref', () => {
+  it('prefixes root-relative hrefs and trims trailing prefix slashes', () => {
+    expect(prefixIconcatHref('/_next/static/iconcat/a.css', 'https://cdn.example.com/test123'))
+      .toBe('https://cdn.example.com/test123/_next/static/iconcat/a.css')
+    expect(prefixIconcatHref('/a.css', 'https://cdn.example.com/x//')).toBe('https://cdn.example.com/x/a.css')
+    expect(prefixIconcatHref('/a.css', '/sub')).toBe('/sub/a.css')
+  })
+
+  it('leaves empty prefixes, absolute and protocol-relative hrefs alone', () => {
+    expect(prefixIconcatHref('/a.css', '')).toBe('/a.css')
+    expect(prefixIconcatHref('/a.css', undefined)).toBe('/a.css')
+    expect(prefixIconcatHref('/a.css', '/')).toBe('/a.css')
+    expect(prefixIconcatHref('https://other.example.com/a.css', 'https://cdn.example.com')).toBe('https://other.example.com/a.css')
+    expect(prefixIconcatHref('//cdn.x/a.css', 'https://cdn.example.com')).toBe('//cdn.x/a.css')
+    expect(prefixIconcatHref('a.css', 'https://cdn.example.com')).toBe('a.css')
+  })
+
+  it('keeps link flags when prefixing links', () => {
+    expect(prefixIconcatCSSLinks([{ href: '/l.css' }, { deferred: true, href: '/x.css' }, { href: '/p.css', priority: true }], 'https://cdn'))
+      .toEqual([
+        { href: 'https://cdn/l.css' },
+        { deferred: true, href: 'https://cdn/x.css' },
+        { href: 'https://cdn/p.css', priority: true },
+      ])
   })
 })
 

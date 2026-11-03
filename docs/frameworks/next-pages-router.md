@@ -37,6 +37,42 @@ export default class AppDocument extends Document {
 The wrapped head keeps Next's original CSS links, preloads priority Iconcat CSS,
 and appends stylesheet links for globally loaded Iconcat CSS files.
 
+## Request-Level `assetPrefix`
+
+Manifest hrefs are fixed at extraction time. When the asset prefix is only
+known per request (for example a custom `_document` that rewrites
+`HtmlContext.assetPrefix` by hostname), let the document head prefix the hrefs
+at render time instead:
+
+```tsx
+const IconcatHead = createIconcatDocumentHead(Head, {
+  deferPaint: true,
+  documentAssetPrefix: true,
+})
+```
+
+With `documentAssetPrefix`, every root-relative Iconcat href (`/...`) gets the
+same `assetPrefix` that Next uses for its own CSS links: priority preloads,
+stylesheets, and the deferred paint preload, `<noscript>` marker and loaded
+stylesheet. Trailing slashes of the prefix are dropped; an empty prefix,
+absolute URLs and `//host/...` hrefs are left unchanged.
+
+Constraints:
+
+- Keep `publicPath` a path only, such as `/_next/static/iconcat`. Do not build
+  it with `createNextIconcatPublicPath({ assetPrefix })`, or the prefix appears
+  twice.
+- `IconcatPageStylesheets` cannot read the document context. Pass
+  `assetPrefix` to it explicitly, with the same value on the server and the
+  client (for example computed per request in `getServerSideProps` and passed
+  through props). It does not read `__NEXT_DATA__.assetPrefix`, which can
+  differ from a rewritten `HtmlContext.assetPrefix`; mismatched hrefs make
+  `next/head` replace the tags after hydration.
+- `next build` cleans `.next`. If the CSS is installed into
+  `.next/static/iconcat` (so it ships with Next's static assets), run the
+  install step after `next build`, not before it as in the default
+  `public/iconcat` flow.
+
 ## Page CSS In Data Methods
 
 Use public page paths with `getIconcatPageCSSFiles`; source entries are not

@@ -7,6 +7,29 @@ import type { IconcatCSSLink } from '@iconcat/adapter-utils/deferred-css'
 import type { ReactElement } from 'react'
 
 /**
+ * Prepend a runtime asset prefix (such as Next's `assetPrefix`) to a
+ * root-relative href. Trailing slashes of the prefix are dropped. Absolute
+ * and protocol-relative (`//host/...`) hrefs, and empty prefixes, leave the
+ * href unchanged.
+ */
+export function prefixIconcatHref(href: string, prefix?: string) {
+  const base = (prefix || '').replace(/\/+$/, '')
+
+  if (!base || !href.startsWith('/') || href.startsWith('//')) {
+    return href
+  }
+
+  return `${base}${href}`
+}
+
+export function prefixIconcatCSSLinks(
+  links: readonly IconcatCSSLink[],
+  prefix?: string,
+): IconcatCSSLink[] {
+  return links.map((link) => ({ ...link, href: prefixIconcatHref(link.href, prefix) }))
+}
+
+/**
  * Render stylesheets in cascade order. A deferred stylesheet renders as a
  * preload plus a marked `<noscript>` stylesheet; the loader script inserts
  * the stylesheet before that `<noscript>`.

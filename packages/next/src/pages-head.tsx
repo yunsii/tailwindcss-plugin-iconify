@@ -7,10 +7,19 @@ import { useEffect } from 'react'
 
 import type { IconcatCSSManifestFile } from '@iconcat/adapter-utils/manifest'
 
-import { renderIconcatCSSLinks } from './css-links'
+import { prefixIconcatCSSLinks, renderIconcatCSSLinks } from './css-links'
 import { placeIconcatStylesheetsBeforeNextCSS } from './place-stylesheets'
 
 export interface IconcatPageStylesheetsProps {
+  /**
+   * Prefix root-relative file hrefs (`/...`) with this asset prefix, like
+   * `createIconcatDocumentHead(Head, { documentAssetPrefix: true })` does for
+   * global CSS. It is not read from `__NEXT_DATA__`: pass the same value on
+   * the server and the client (for example computed per request in
+   * `getServerSideProps` and passed through props), otherwise the hrefs
+   * differ and `next/head` replaces the tags after hydration.
+   */
+  assetPrefix?: string
   /**
    * Load the paint CSS of split page layers without blocking render. Pair it
    * with `createIconcatDocumentHead(Head, { deferPaint: true })`, whose
@@ -32,8 +41,8 @@ export interface IconcatPageStylesheetsProps {
  * `<head>`, so the stylesheets are moved back before Next's CSS: project
  * utilities such as `size-4` must keep winning over icon `width: 1em`.
  */
-export function IconcatPageStylesheets({ deferPaint, files }: IconcatPageStylesheetsProps) {
-  const links = toIconcatCSSLinks(files, { deferPaint })
+export function IconcatPageStylesheets({ assetPrefix, deferPaint, files }: IconcatPageStylesheetsProps) {
+  const links = prefixIconcatCSSLinks(toIconcatCSSLinks(files, { deferPaint }), assetPrefix)
   const stylesheetHrefs = links.map((link) => link.href).join('\n')
   const deferredHrefs = links
     .filter((link) => link.deferred)

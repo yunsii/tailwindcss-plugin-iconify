@@ -16,7 +16,12 @@ import type {
 } from '@iconcat/adapter-utils'
 import type { Head } from 'next/document'
 
-import { renderIconcatCSSLinks, renderIconcatDeferredCSSLoader } from './css-links'
+import {
+  prefixIconcatCSSLinks,
+  prefixIconcatHref,
+  renderIconcatCSSLinks,
+  renderIconcatDeferredCSSLoader,
+} from './css-links'
 
 export interface NextIconcatPublicPathOptions {
   assetPrefix?: string
@@ -60,6 +65,16 @@ export interface IconcatDocumentHeadOptions extends ReadIconcatManifestOptions {
    * set this for CSPs that allow same-origin scripts but no inline scripts.
    */
   deferPaintLoaderSrc?: string
+  /**
+   * Prefix root-relative manifest hrefs (`/...`) with the document's
+   * `assetPrefix` at render time, the same value Next uses for its own CSS
+   * links. This covers a request-level `assetPrefix` rewritten in a custom
+   * `_document`. Empty prefixes, absolute URLs and `//host/...` hrefs are left
+   * unchanged. With this option, keep `publicPath` a path only (for example
+   * `/_next/static/iconcat`); a `publicPath` that already contains the
+   * `assetPrefix` gets it twice.
+   */
+  documentAssetPrefix?: boolean
 }
 
 export function createIconcatDocumentHead(
@@ -78,10 +93,17 @@ export function createIconcatDocumentHead(
 
       try {
         const manifest = readIconcatManifestSync(options)
-        const links = getIconcatCSSLinksFromManifest(manifest, {
-          deferPaint: options.deferPaint,
-        })
+        // `Head` reads `HtmlContext` as `this.context`; Next builds its own
+        // CSS hrefs from the same `assetPrefix`.
+        const assetPrefix = options.documentAssetPrefix
+          ? (this.context as { assetPrefix?: string } | undefined)?.assetPrefix
+          : undefined
+        const links = prefixIconcatCSSLinks(
+          getIconcatCSSLinksFromManifest(manifest, { deferPaint: options.deferPaint }),
+          assetPrefix,
+        )
         const preloadHrefs = getIconcatPriorityCSSHrefsFromManifest(manifest)
+          .map((href) => prefixIconcatHref(href, assetPrefix))
 
         if (links.length === 0) {
           return cssLinks
@@ -137,6 +159,8 @@ export function installNextIconcatCSS(
 }
 
 export {
+  prefixIconcatCSSLinks,
+  prefixIconcatHref,
   renderIconcatCSSLinks,
   renderIconcatDeferredCSSLoader,
 } from './css-links'

@@ -700,6 +700,12 @@ Iconcat copies production CSS into Next's `public/iconcat` directory before
 `next build`. This avoids writing into `.next`, which Next can clean during
 build and which Vercel may collect before post-build scripts run.
 
+Pages Router apps with a request-level `assetPrefix` can instead keep
+`publicPath` a path only and use `createIconcatDocumentHead(Head, {
+documentAssetPrefix: true })`, which prefixes hrefs at render time. If such an
+app installs into `.next/static/iconcat`, the install step must run after
+`next build`. See [Next.js Pages Router](/docs/frameworks/next-pages-router).
+
 ## Current Example Commands
 
 Default global mode:
