@@ -103,24 +103,48 @@ export function getNextAppRouterRouteEntriesFromCandidates(
   candidates: Iterable<string>,
   options: Pick<ResolveNextAppRouterPageEntriesOptions, 'pageExtensions'> = {},
 ) {
+  return createNextAppRouterRouteEntriesResolver(candidates, options)(page)
+}
+
+/**
+ * Index `candidates` once and resolve the route entries of many pages against
+ * it. Same result as `getNextAppRouterRouteEntriesFromCandidates()` per page,
+ * without rescanning every candidate for each page.
+ */
+export function createNextAppRouterRouteEntriesResolver(
+  candidates: Iterable<string>,
+  options: Pick<ResolveNextAppRouterPageEntriesOptions, 'pageExtensions'> = {},
+) {
   const candidateSet = new Set(candidates)
-  const appRoot = getNextAppRoot(page)
+  const configuredExtensions = getConfiguredNextAppPageExtensions(options.pageExtensions)
+  const candidateExtensions = configuredExtensions.length
+    ? []
+    : [...new Set(Array.from(candidateSet).map(getNextAppSegmentFileExtension).filter(isDefined))]
+  const slotDirectoriesByDirectory = getParallelSlotDirectoriesByDirectory(candidateSet)
 
-  if (!appRoot || !isNextAppPageFile(page)) {
-    return candidateSet.has(page) ? [page] : []
+  return (page: string) => {
+    const appRoot = getNextAppRoot(page)
+
+    if (!appRoot || !isNextAppPageFile(page)) {
+      return candidateSet.has(page) ? [page] : []
+    }
+
+    const pageExtensions = configuredExtensions.length
+      ? configuredExtensions
+      : [...new Set([...getNextAppPageExtensions(page), ...candidateExtensions])]
+
+    return [
+      ...getNextAppAncestorDirectories(page, appRoot)
+        .flatMap((directory) => [
+          ...NEXT_APP_ROUTER_SEGMENT_FILES.flatMap((name) =>
+            pageExtensions.map((extension) => `${directory}/${name}.${extension}`)),
+          ...(slotDirectoriesByDirectory.get(directory) || []).flatMap((slotDirectory) =>
+            NEXT_APP_ROUTER_PARALLEL_SLOT_FALLBACK_FILES.flatMap((name) =>
+              pageExtensions.map((extension) => `${slotDirectory}/${name}.${extension}`))),
+        ]),
+      page,
+    ].filter((entry) => candidateSet.has(entry))
   }
-
-  const pageExtensions = getNextAppRouteExtensions(page, candidateSet, options.pageExtensions)
-
-  return [
-    ...getNextAppAncestorDirectories(page, appRoot)
-      .flatMap((directory) => [
-        ...NEXT_APP_ROUTER_SEGMENT_FILES.flatMap((name) =>
-          pageExtensions.map((extension) => `${directory}/${name}.${extension}`)),
-        ...getNextAppParallelSlotFallbackEntriesFromCandidates(directory, candidateSet, pageExtensions),
-      ]),
-    page,
-  ].filter((entry) => candidateSet.has(entry))
 }
 
 export function getConventionalNextAppRouterPageEntries(page: string) {
@@ -267,59 +291,26 @@ async function resolveNextAppParallelSlotFallbackEntries(
   return files.filter(isDefined)
 }
 
-function getNextAppParallelSlotFallbackEntriesFromCandidates(
-  directory: string,
-  candidateSet: Set<string>,
-  pageExtensions: string[],
-) {
-  const slotDirectories = getDirectParallelSlotDirectoriesFromCandidates(directory, candidateSet)
+/** Directory -> sorted direct `@slot` child directories, from one pass over `candidates`. */
+function getParallelSlotDirectoriesByDirectory(candidates: Set<string>) {
+  const slotDirectories = new Map<string, Set<string>>()
 
-  return slotDirectories.flatMap((slotDirectory) =>
-    NEXT_APP_ROUTER_PARALLEL_SLOT_FALLBACK_FILES.flatMap((name) =>
-      pageExtensions.map((extension) => `${slotDirectory}/${name}.${extension}`)))
-}
+  for (const candidate of candidates) {
+    const segments = candidate.split('/')
 
-function getNextAppRouteExtensions(
-  page: string,
-  candidateSet: Set<string>,
-  pageExtensions?: string[],
-) {
-  const configuredExtensions = getConfiguredNextAppPageExtensions(pageExtensions)
+    for (let index = 1; index < segments.length; index++) {
+      if (!segments[index]!.startsWith('@')) {
+        continue
+      }
 
-  if (configuredExtensions.length) {
-    return configuredExtensions
-  }
-
-  return [
-    ...new Set([
-      ...getNextAppPageExtensions(page),
-      ...Array.from(candidateSet)
-        .map(getNextAppSegmentFileExtension)
-        .filter(isDefined),
-    ]),
-  ]
-}
-
-function getDirectParallelSlotDirectoriesFromCandidates(
-  directory: string,
-  candidateSet: Set<string>,
-) {
-  const slotDirectories = new Set<string>()
-  const prefix = `${directory}/`
-
-  for (const candidate of candidateSet) {
-    if (!candidate.startsWith(prefix)) {
-      continue
-    }
-
-    const [segment] = candidate.slice(prefix.length).split('/')
-
-    if (segment?.startsWith('@')) {
-      slotDirectories.add(`${directory}/${segment}`)
+      const directory = segments.slice(0, index).join('/')
+      const slots = slotDirectories.get(directory) || new Set<string>()
+      slots.add(`${directory}/${segments[index]}`)
+      slotDirectories.set(directory, slots)
     }
   }
 
-  return [...slotDirectories].sort()
+  return new Map([...slotDirectories].map(([directory, slots]) => [directory, [...slots].sort()]))
 }
 
 async function fileExists(file: string) {

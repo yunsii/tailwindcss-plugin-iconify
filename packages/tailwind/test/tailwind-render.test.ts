@@ -161,6 +161,14 @@ describe('tailwind-rendered catalog CSS', () => {
     // Only recorded class names are rendered.
     expect(css).not.toContain('.i-\\[mdi-light--home\\]')
     expect(css).not.toContain('.i-mdi-light--cog {')
+
+    // Parsing the artifact yields `--svg` values without trailing whitespace.
+    const svgValues: string[] = []
+    postcss.parse(css).walkDecls('--svg', (decl) => {
+      svgValues.push(decl.value)
+    })
+    expect(svgValues.length).toBeGreaterThan(0)
+    expect(svgValues.filter((value) => value !== value.trim())).toEqual([])
   })
 
   it('matches the icon selectors of the project main CSS', async () => {

@@ -4,7 +4,7 @@ import { basename, dirname, extname, resolve } from 'node:path'
 import process from 'node:process'
 
 import {
-  getNextAppRouterRouteEntriesFromCandidates,
+  createNextAppRouterRouteEntriesResolver,
   isNextAppRouterPageEntry,
   isNextAppRouterParallelSlotEntry,
   resolveNextAppRouterPageRoute,
@@ -305,10 +305,10 @@ async function writeGlobalCSSArtifact(
   const defaultIcons = getDefaultCatalogIcons(catalog)
   const normalIcons = subtractCatalogIcons(defaultIcons, priorityIcons)
   const allowlist = await writeAllowlistCSSArtifact({
-    catalog,
     cwd,
     entries: Object.entries(catalog.entries || {}),
     render,
+    staticIcons: defaultIcons,
     output,
     publicPath,
     writtenByHash,
@@ -404,10 +404,10 @@ async function writePageCSSArtifact(
   const writtenFiles = new Map<string, string>()
   const writtenByHash = new Map<string, WrittenCSSFile>()
   const allowlist = await writeAllowlistCSSArtifact({
-    catalog,
     cwd,
     entries: pageEntries,
     render,
+    staticIcons: getStaticCatalogIcons(catalog),
     output,
     publicPath,
     writtenByHash,
@@ -429,8 +429,10 @@ async function writePageCSSArtifact(
     global.push(globalFile)
   }
 
+  const globalIconIndex = createCatalogIconIndex(globalIcons)
+
   for (const [entryName, entry] of pageEntries.sort(([left], [right]) => left.localeCompare(right))) {
-    const pageIcons = subtractCatalogIcons(getStaticEntryIcons(entry), globalIcons)
+    const pageIcons = subtractIndexedCatalogIcons(getStaticEntryIcons(entry), globalIconIndex)
     const written = await writeCSSLayer({
       cwd,
       icons: pageIcons,
@@ -480,6 +482,7 @@ async function writePageCSSArtifact(
 
 function getPageModeRoutes(catalog: IconcatCatalog) {
   const entryNames = new Set(Object.keys(catalog.entries || {}))
+  const resolveRouteEntries = createNextAppRouterRouteEntriesResolver(entryNames)
   const routes: Record<string, string[]> = {}
 
   for (const entryName of entryNames) {
@@ -487,7 +490,7 @@ function getPageModeRoutes(catalog: IconcatCatalog) {
       continue
     }
 
-    const entries = getNextAppRouterRouteEntriesFromCandidates(entryName, entryNames)
+    const entries = resolveRouteEntries(entryName)
 
     if (entries.length > 1) {
       routes[entryName] = entries
@@ -674,24 +677,33 @@ async function writeCSSLayer(
 
 async function writeAllowlistCSSArtifact(
   input: {
-    catalog: IconcatCatalog
     cwd: string
     entries: Array<[string, NonNullable<IconcatCatalog['entries']>[string]]>
     output: string
     publicPath: string
     render: IconCSSRenderer
+    /** Icons with a static (non-allowlist) use in any entry; computed once by the caller. */
+    staticIcons: IconCatalogInput
     writtenByHash: Map<string, WrittenCSSFile>
     writtenFiles: Map<string, string>
   },
 ): Promise<AllowlistManifest | undefined> {
   const allowlistFiles: Record<string, WrittenCSSFile[]> = {}
   const allowlistIconFiles: Record<string, string[]> = {}
+  const staticIconIndex = createCatalogIconIndex(input.staticIcons)
 
   for (const [entryName, entry] of input.entries.sort(([left], [right]) => left.localeCompare(right))) {
-    const allowlistIcons = subtractCatalogIcons(
-      entry.allowlistIcons || {},
-      getStaticCatalogIcons(input.catalog),
-    )
+    if (!entry.allowlistIcons) {
+      continue
+    }
+
+    const allowlistIcons = subtractIndexedCatalogIcons(entry.allowlistIcons, staticIconIndex)
+
+    // Empty layers render no CSS and are not written to the manifest.
+    if (!Object.keys(allowlistIcons).length) {
+      continue
+    }
+
     const written = await writeCSSLayer({
       cwd: input.cwd,
       icons: allowlistIcons,
@@ -948,27 +960,27 @@ function catalogToPreviewSets(
   options: IconcatCSSArtifactOptions,
 ): IconPreviewSet[] {
   const icons = normalizeCatalogIcons(catalog.icons)
+  const usage = getCatalogIconUsage(catalog)
 
   return Object.entries(icons).map(([prefix, names]) => {
     const iconSetJson = ensureLoadIconSet(prefix, options)
     return iconifyJsonToPreviewSet(prefix, iconSetJson, names, (icon) => {
+      const key = `${prefix}:${icon.name}`
       const code = `${options.prefix || 'icon'}-[${prefix}--${icon.name}]`
-      const entries = getCatalogIconEntries(catalog, prefix, icon.name)
-      const pages = getCatalogIconPages(catalog, prefix, icon.name)
+      const entries = usage.getEntries(key)
       const previewEntries = [
         ...entries,
-        ...(isCatalogIconGlobal(catalog, prefix, icon.name) ? ['GLOBAL'] : []),
+        ...(usage.global.has(key) ? ['GLOBAL'] : []),
       ]
-      const usedClasses = getCatalogIconClassNames(catalog, prefix, icon.name)
       const mapped: IconPreviewIcon = {
         ...icon,
         aliases: [`${options.prefix || 'icon'}-${prefix}--${icon.name}`],
-        allowlisted: isCatalogIconAllowlisted(catalog, prefix, icon.name),
+        allowlisted: usage.allowlisted.has(key),
         code,
         entries: previewEntries,
-        pages,
+        pages: usage.getPages(entries),
         searchText: `${prefix}--${icon.name}`,
-        usedClasses,
+        usedClasses: usage.getClassNames(key),
         meta: previewEntries,
       }
 
@@ -977,15 +989,64 @@ function catalogToPreviewSets(
   })
 }
 
-function isCatalogIconGlobal(
-  catalog: IconcatCatalog,
-  prefix: string,
-  name: string,
-) {
-  return Object.values(catalog.entries || {})
-    .some((entry) =>
-      (entry.scope === 'global' || entry.priority)
-      && entry.icons[prefix]?.includes(name))
+/**
+ * Per-icon usage across catalog entries, keyed by `prefix:name`, built in one
+ * pass so the preview does not rescan every entry (and route) for each icon.
+ */
+function getCatalogIconUsage(catalog: IconcatCatalog) {
+  const entries = Object.entries(catalog.entries || {})
+  const entriesByIcon = new Map<string, Set<string>>()
+  const classNamesByIcon = new Map<string, Set<string>>()
+  const global = new Set<string>()
+  const allowlisted = new Set<string>()
+  const addTo = (map: Map<string, Set<string>>, key: string, values: Iterable<string>) => {
+    const set = map.get(key) || new Set<string>()
+    for (const value of values) {
+      set.add(value)
+    }
+    map.set(key, set)
+  }
+
+  for (const [entryName, entry] of entries) {
+    for (const [prefix, names] of Object.entries(entry.icons)) {
+      for (const name of names) {
+        const key = `${prefix}:${name}`
+        addTo(entriesByIcon, key, [entryName])
+        if (entry.scope === 'global' || entry.priority) {
+          global.add(key)
+        }
+      }
+    }
+
+    for (const [prefix, names] of Object.entries(entry.allowlistIcons || {})) {
+      for (const name of names) {
+        allowlisted.add(`${prefix}:${name}`)
+      }
+    }
+
+    for (const [key, classNames] of Object.entries(entry.classNames || {})) {
+      addTo(classNamesByIcon, key, classNames)
+    }
+  }
+
+  // Route -> page entry, and page entry -> the entries its route renders.
+  const pageRoutes = getPageModePageRoutes(entries.map(([entryName]) => entryName))
+  const routes = getPageModeRoutes(catalog)
+  const pagesByEntry = new Map<string, Set<string>>()
+  for (const [route, entryName] of Object.entries(pageRoutes)) {
+    for (const routeEntry of routes[entryName] || [entryName]) {
+      addTo(pagesByEntry, routeEntry, [route])
+    }
+  }
+
+  return {
+    allowlisted,
+    global,
+    getClassNames: (key: string) => [...classNamesByIcon.get(key) || []].sort(),
+    getEntries: (key: string) => [...entriesByIcon.get(key) || []].sort(),
+    getPages: (entryNames: string[]) =>
+      [...new Set(entryNames.flatMap((entryName) => [...pagesByEntry.get(entryName) || []]))].sort(),
+  }
 }
 
 function createPreviewPages(pageRoutes: Record<string, string>) {
@@ -996,60 +1057,6 @@ function createPreviewPages(pageRoutes: Record<string, string>) {
       value: route,
     })),
   ]
-}
-
-function getCatalogIconEntries(
-  catalog: IconcatCatalog,
-  prefix: string,
-  name: string,
-) {
-  return Object.entries(catalog.entries || {})
-    .filter(([, entry]) => entry.icons[prefix]?.includes(name))
-    .map(([entryName]) => entryName)
-    .sort()
-}
-
-function getCatalogIconClassNames(
-  catalog: IconcatCatalog,
-  prefix: string,
-  name: string,
-) {
-  const key = `${prefix}:${name}`
-  return [
-    ...new Set(
-      Object.values(catalog.entries || {})
-        .flatMap((entry) => entry.classNames?.[key] || []),
-    ),
-  ].sort()
-}
-
-function getCatalogIconPages(
-  catalog: IconcatCatalog,
-  prefix: string,
-  name: string,
-) {
-  const pageRoutes = getPageModePageRoutes(Object.keys(catalog.entries || {}))
-  const routes = getPageModeRoutes(catalog)
-  const entryNames = getCatalogIconEntries(catalog, prefix, name)
-  const pages = new Set<string>()
-
-  for (const [route, entryName] of Object.entries(pageRoutes)) {
-    const routeEntries = routes[entryName] || [entryName]
-    if (routeEntries.some((entry) => entryNames.includes(entry))) {
-      pages.add(route)
-    }
-  }
-
-  return [...pages].sort()
-}
-
-function isCatalogIconAllowlisted(
-  catalog: IconcatCatalog,
-  prefix: string,
-  name: string,
-) {
-  return Object.values(catalog.entries || {})
-    .some((entry) => entry.allowlistIcons?.[prefix]?.includes(name))
 }
 
 async function removeStaleHashedCSS(
@@ -1104,13 +1111,31 @@ function subtractCatalogIcons(
   icons: IconCatalogInput,
   excluded: IconCatalogInput,
 ) {
+  return subtractIndexedCatalogIcons(icons, createCatalogIconIndex(excluded))
+}
+
+type CatalogIconIndex = ReadonlyMap<string, ReadonlySet<string>>
+
+/** `prefix -> names`, so a large exclusion set is normalized once, not per subtraction. */
+function createCatalogIconIndex(icons: IconCatalogInput): CatalogIconIndex {
+  return new Map(
+    Object.entries(normalizeCatalogInput(icons))
+      .map(([prefix, names]) => [prefix, new Set(names)]),
+  )
+}
+
+function subtractIndexedCatalogIcons(
+  icons: IconCatalogInput,
+  excluded: CatalogIconIndex,
+) {
   const normalized = normalizeCatalogInput(icons)
-  const excludedIcons = normalizeCatalogInput(excluded)
   const output: Record<string, string[]> = {}
 
   for (const [prefix, names] of Object.entries(normalized)) {
-    const excludedNames = new Set(excludedIcons[prefix] || [])
-    const remainingNames = names.filter((name) => !excludedNames.has(name))
+    const excludedNames = excluded.get(prefix)
+    const remainingNames = excludedNames
+      ? names.filter((name) => !excludedNames.has(name))
+      : names
 
     if (remainingNames.length > 0) {
       output[prefix] = remainingNames

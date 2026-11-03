@@ -5,6 +5,8 @@ import { writeIconCatalog } from '@iconcat/extractor'
 import { resolve } from 'pathe'
 import { describe, expect, it, vi } from 'vitest'
 
+import type { IconcatCatalog } from '@iconcat/core'
+
 import { createIconcatCSSArtifact } from '../src/catalog-css'
 import { catalogIcons } from '../src/plugin'
 
@@ -838,4 +840,43 @@ describe('testing catalog plugin options', () => {
     expect(dashboardCSS).not.toContain('.icon-\\[mdi-light--home\\]')
     expect(dashboardCSS).toContain('.icon-\\[mdi-light--chart-line\\]')
   })
+
+  // Regression: per-entry work used to rescan every entry (O(entries²)); an
+  // ~20k entry catalog took minutes. Linear work finishes in well under a second.
+  it.each(['global', 'page'] as const)('writes %s CSS for a large catalog in linear time', async (artifactMode) => {
+    const cwd = resolve(tmpdir(), `iconcat-large-${artifactMode}-css-${process.pid}`)
+    await rm(cwd, { recursive: true, force: true })
+    const names = ['home', 'cog', 'calendar', 'folder', 'chart-line', 'account']
+    const entries: NonNullable<IconcatCatalog['entries']> = {
+      'src/app/layout.tsx': { icons: { 'mdi-light': ['home'] } },
+    }
+    for (let index = 0; index < 20000; index++) {
+      const file = index % 10 === 0
+        ? `src/app/p${index}/page.tsx`
+        : `src/components/c${index}.tsx`
+      entries[file] = {
+        icons: { 'mdi-light': [names[index % 5]!] },
+        ...(index % 4000 === 0 ? { allowlistIcons: { 'mdi-light': ['account'] } } : {}),
+      }
+    }
+
+    const startedAt = performance.now()
+    await createIconcatCSSArtifact({
+      artifactMode,
+      output: '.iconcat/iconcat.[hash].css',
+      manifest: '.iconcat/manifest.json',
+      preview: true,
+    }).write({
+      cwd,
+      catalog: { version: 1, icons: { 'mdi-light': names }, entries },
+    })
+    const elapsed = performance.now() - startedAt
+
+    const manifest = JSON.parse(
+      await readFile(resolve(cwd, '.iconcat/manifest.json'), 'utf8'),
+    ) as { allowlist?: { files: Record<string, unknown>, icons: Record<string, string[]> } }
+    expect(Object.keys(manifest.allowlist?.files || {})).toHaveLength(5)
+    expect(Object.keys(manifest.allowlist?.icons || {})).toEqual(['mdi-light:account'])
+    expect(elapsed).toBeLessThan(10000)
+  }, 60000)
 })

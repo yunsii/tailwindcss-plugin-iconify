@@ -12,6 +12,7 @@ const logger = consola.withTag('iconcat')
 interface CSSNode {
   type: string
   nodes?: CSSNode[]
+  raws: { semicolon?: boolean }
   selector?: string
   clone: () => CSSNode
   remove: () => void
@@ -82,6 +83,13 @@ export async function createTailwindIconCSSRenderer(
     }
 
     const root = await compileTailwindCandidates(project, target, candidates)
+
+    // Tailwind leaves the last declaration of a rule without `;`, so a parser
+    // reading the artifact keeps the whitespace before `}` in a trailing
+    // custom property value (`--svg: url(...)\n`).
+    root.walkRules?.((rule) => {
+      rule.raws.semicolon = true
+    })
 
     for (const node of root.nodes || []) {
       const nodeOwners = getNodeOwners(node, owners)
