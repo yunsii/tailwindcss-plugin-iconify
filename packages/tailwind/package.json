@@ -126,7 +126,8 @@
     "consola": "^3.2.3",
     "cross-fetch": "^4.0.0",
     "fs-extra": "^11.2.0",
-    "pathe": "^1.1.2"
+    "pathe": "^1.1.2",
+    "postcss": "^8.4.47"
   },
   "devDependencies": {
     "@iconify-json/line-md": "^1.2.1",

@@ -17,7 +17,7 @@
     "preview:page-mode": "node scripts/dev/page-mode-preview.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
-    "test": "turbo run test --filter=@iconcat/core --filter=@iconcat/extractor --filter=@iconcat/tailwind --filter=@iconcat/vite",
+    "test": "turbo run test --filter=@iconcat/core --filter=@iconcat/extractor --filter=@iconcat/tailwind --filter=@iconcat/vite --filter=@iconcat/next",
     "test:example-page-mode": "vitest run --config vitest.example-page-mode.config.ts",
     "typecheck": "turbo run typecheck",
     "test:production-previews": "vitest run --config vitest.production-previews.config.ts",

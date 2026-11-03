@@ -10,6 +10,7 @@
       "@iconcat/adapter-utils/manifest": ["../adapter-utils/src/manifest.ts"],
       "@iconcat/adapter-utils/next-app-router": ["../adapter-utils/src/next-app-router.ts"],
       "@iconcat/adapter-utils/client": ["../adapter-utils/src/client.ts"],
+      "@iconcat/adapter-utils/deferred-css": ["../adapter-utils/src/deferred-css.ts"],
       "@iconcat/adapter-utils": ["../adapter-utils/src"]
     },
     "resolveJsonModule": true,

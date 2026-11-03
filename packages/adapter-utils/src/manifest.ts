@@ -2,6 +2,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
 
+import { toIconcatCSSLinks } from './deferred-css'
+
+import type { IconcatCSSLink, IconcatCSSLinkOptions } from './deferred-css'
+
+export { toIconcatCSSLinks } from './deferred-css'
+export type { IconcatCSSLink, IconcatCSSLinkOptions } from './deferred-css'
+
 export interface IconcatCSSManifest {
   file?: string
   href?: string
@@ -29,6 +36,23 @@ export interface IconcatCSSManifestFile {
   href: string
   icons?: number
   priority?: boolean
+  /**
+   * Written with `splitPaint`. `layout` sizes icons and paints nothing;
+   * `paint` holds backgrounds, masks, colors and the SVG variable. Loading
+   * `paint` right after `layout` is equivalent to loading `file`.
+   */
+  split?: IconcatCSSSplitFiles
+}
+
+export interface IconcatCSSSplitFiles {
+  layout: IconcatCSSManifestFileRef
+  paint: IconcatCSSManifestFileRef
+}
+
+export interface IconcatCSSManifestFileRef {
+  file: string
+  hash?: string
+  href: string
 }
 
 export interface IconcatCSSManifestEntry {
@@ -163,6 +187,25 @@ export function getIconcatCSSHrefsFromManifest(manifest: IconcatCSSManifest) {
   return []
 }
 
+/**
+ * The document-level stylesheets of `getIconcatCSSHrefsFromManifest`, with
+ * split files expanded when `deferPaint` is set.
+ */
+export function getIconcatCSSLinksFromManifest(
+  manifest: IconcatCSSManifest,
+  options: IconcatCSSLinkOptions = {},
+): IconcatCSSLink[] {
+  if (manifest.href) {
+    return [{ href: manifest.href }]
+  }
+
+  if (manifest.mode === 'page') {
+    return toIconcatCSSLinks(manifest.global || [], options)
+  }
+
+  return toIconcatCSSLinks(getOrderedManifestFiles(manifest), options)
+}
+
 export function getIconcatPageCSSHrefsFromManifest(
   manifest: IconcatCSSManifest,
   page: IconcatPageRoute,
@@ -245,7 +288,7 @@ export function getIconcatManifestFiles(manifest: IconcatCSSManifest) {
           .sort(([left], [right]) => left.localeCompare(right))
           .flatMap(([, files]) => files),
         ...getIconcatAllowlistManifestFiles(manifest),
-      ].map((file) => file.file)),
+      ].flatMap(getManifestFileNames)),
     ]
   }
 
@@ -254,7 +297,7 @@ export function getIconcatManifestFiles(manifest: IconcatCSSManifest) {
       ...new Set([
         ...getOrderedManifestFiles(manifest),
         ...getIconcatAllowlistManifestFiles(manifest),
-      ].map((file) => file.file)),
+      ].flatMap(getManifestFileNames)),
     ]
   }
 
@@ -312,6 +355,12 @@ export function getIconcatAllowlistCSSHrefsFromManifest(
 ) {
   return getIconcatAllowlistManifestFiles(manifest)
     .map((file) => file.href)
+}
+
+function getManifestFileNames(file: IconcatCSSManifestFile) {
+  return file.split
+    ? [file.file, file.split.layout.file, file.split.paint.file]
+    : [file.file]
 }
 
 function getOrderedManifestFiles(manifest: IconcatCSSManifest) {

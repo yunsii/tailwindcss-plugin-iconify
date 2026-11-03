@@ -181,6 +181,11 @@ All adapters follow these rules:
   CSS. They are installed as assets but are not linked until runtime code asks
   for them.
 - Priority files are ordered before non-priority files.
+- Iconcat CSS comes before the project's own CSS. Icon rules set
+  `width`/`height: 1em` and `display` with a single class, so same-specificity
+  utilities such as `size-4` must come later to win, as they did when the old
+  plugin emitted icons in `@tailwind components`. Do not fix ordering with
+  `:where()` or `@layer`; unrelated element selectors would then win too.
 - Href-only APIs are convenience views; file-based APIs preserve metadata such
   as `priority`.
 
@@ -197,6 +202,12 @@ React serializes `precedence` as `data-precedence` in HTML and uses it for
 stylesheet ordering and deduplication. Iconcat does not emit a manual
 `rel="preload" as="style"` link for App Router; a preload alone would not
 participate in React's stylesheet model.
+
+Known limitation: React orders stylesheets of one precedence by discovery,
+and Next renders a layout's imported CSS before the layout itself. Iconcat
+links therefore land after Next's CSS (verified in `examples/next-app-router`
+HTML), so same-specificity utilities such as `size-4` lose to the icon
+`width: 1em`. The App Router helpers do not fix this yet.
 
 ### Global Mode
 
@@ -418,8 +429,8 @@ path.
 ## Next.js Pages Router
 
 Pages Router uses the legacy document head pipeline. Iconcat wraps
-`next/document`'s `Head` and appends Iconcat CSS links during production
-rendering.
+`next/document`'s `Head` and puts Iconcat CSS links before Next's own CSS
+links during production rendering.
 
 In page mode, root `_app.*` entries under `pages` or `src/pages` are
 auto-promoted to global icon CSS. Keep `_app` as a real extraction entry so its
@@ -482,9 +493,10 @@ export default class AppDocument extends Document {
 
 The wrapped head:
 
-- keeps Next's original CSS links;
 - preloads priority Iconcat CSS;
-- appends stylesheet links for all global Iconcat CSS files.
+- renders stylesheet links for all global Iconcat CSS files;
+- keeps Next's original CSS links after them, so project utilities win over
+  icon rules of the same specificity.
 
 ### Page CSS In SSG Or SSR Props
 
@@ -551,6 +563,71 @@ export function IconcatPageStylesheet({ files }) {
 
 Pages Router can use manual preload for priority page CSS because it is not
 using React App Router's managed stylesheet path.
+
+Server rendering puts `next/head` tags before Next's CSS links. On client-side
+navigation, though, `next/head` appends new tags to the end of `<head>`, after
+Next's CSS, so the hand-written component above lets icon rules win over
+utilities on pages reached by navigation. Prefer `IconcatPageStylesheets`,
+which moves its stylesheets back before Next's CSS after each navigation.
+
+`IconcatPageStylesheets` from `@iconcat/next/pages-head` renders the same
+links and also supports `deferPaint` (see below):
+
+```tsx
+import { IconcatPageStylesheets } from '@iconcat/next/pages-head'
+
+<IconcatPageStylesheets deferPaint files={iconcatPageCSSFiles} />
+```
+
+### Non-Blocking Paint CSS (`splitPaint` + `deferPaint`)
+
+By default every global and page CSS file is a blocking stylesheet. Opt in to
+split the non-priority layers so only their layout blocks first paint:
+
+```ts
+createIconcatCSSArtifact({
+  ...tailwind.icons.css,
+  artifactMode: 'global', // or 'page'
+  splitPaint: true,
+})
+```
+
+`splitPaint` splits the global `normal` file and each non-priority page file
+by declaration (selectors, variants and `@media` stay the same):
+
+- layout file: everything that does not paint, such as `display`, `width`,
+  `height`, `content` and `--tw-content` for `before:`/`after:` variants;
+- paint file: `background*`, `mask*`/`-webkit-mask*`, `color` and the SVG
+  variable (`--svg`, or `--<varName>`).
+
+A property always lands in the same file, so loading paint right after
+layout keeps the cascade of the unsplit file. Unknown custom properties stay
+in layout and produce a warning; set `varName` if one of them carries the SVG.
+Priority and allowlist files are not split.
+
+The manifest keeps the unsplit file and adds `split: { layout, paint }` to
+it. Adapters that do not read `split` (App Router, Vite, older
+`@iconcat/next`) keep loading the unsplit file; `installIconcatCSS` and the
+Vite plugin copy all three files.
+
+```tsx
+const IconcatHead = createIconcatDocumentHead(Head, {
+  manifest: process.env.ICONCAT_MANIFEST || '.iconcat/manifest.json',
+  deferPaint: true,
+})
+```
+
+With `deferPaint`, each split file renders as a blocking layout stylesheet,
+a `rel="preload"` for the paint CSS, and a
+`<noscript data-iconcat-paint>` fallback stylesheet. A small loader script
+inserts the paint stylesheet before that `<noscript>`, right after its layout
+stylesheet and before Next's own CSS. Until it arrives, icons keep their size and stay blank; they never
+render as solid `currentColor` blocks.
+
+The loader is an inline `<script>` with the `nonce` passed to `<IconcatHead>`.
+For CSPs without nonces, serve `iconcatDeferredCSSLoaderScript` (exported by
+`@iconcat/next/pages-router`) as a file and pass its URL as
+`deferPaintLoaderSrc`. No inline event handlers are used.
 
 ## Vite And React Router
 

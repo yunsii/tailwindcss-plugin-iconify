@@ -30,6 +30,7 @@ import {
 } from './helpers/icon-preview'
 import { detectIconCSSMode } from './icon-css-mode'
 import { ensureLoadIconSet } from './loader'
+import { splitIconCSS } from './split-css'
 import { createTailwindIconCSSRenderer } from './tailwind-render'
 
 import type { IconPreviewIcon, IconPreviewSet } from './helpers/icon-preview'
@@ -51,6 +52,15 @@ export interface IconcatCSSArtifactOptions
   preview?: boolean | string
   publicPath?: string
   clean?: boolean
+  /**
+   * For `global` and `page` artifacts, also write each non-priority layer as
+   * a layout file (sizes icons, paints nothing) and a paint file (backgrounds,
+   * masks, colors, the SVG variable). The manifest keeps the unsplit file and
+   * adds `split: { layout, paint }` to it, so adapters that do not read
+   * `split` keep loading the unsplit file. Priority and allowlist layers are
+   * not split.
+   */
+  splitPaint?: boolean
 }
 
 export interface IconcatCSSArtifact {
@@ -263,12 +273,19 @@ export function createIconcatCSSArtifact(
   }
 }
 
-interface WrittenCSSFile {
+interface WrittenCSSFileRef {
   file: string
   hash: string
   href: string
+}
+
+interface WrittenCSSFile extends WrittenCSSFileRef {
   icons: number
   priority?: boolean
+  split?: {
+    layout: WrittenCSSFileRef
+    paint: WrittenCSSFileRef
+  }
 }
 
 interface AllowlistManifest {
@@ -289,12 +306,8 @@ async function writeGlobalCSSArtifact(
   const catalog = addIconSetMetadataToCatalog(result.catalog, options)
   await writeCatalogIfNeeded(result, catalog)
   const render = await createIconCSSRenderer(catalog, options)
-  const files: Record<string, {
-    file: string
-    hash: string
-    href: string
-    icons: number
-  }> = {}
+  const files: Record<string, WrittenCSSFile> = {}
+  const splitter = createPaintSplitter(options)
   const writtenFiles = new Map<string, string>()
   const writtenByHash = new Map<string, WrittenCSSFile>()
   const priorityIcons = mergeCatalogInputs(
@@ -325,6 +338,7 @@ async function writeGlobalCSSArtifact(
       render,
       output,
       publicPath,
+      split: layer.name === 'normal' ? splitter : undefined,
       writtenByHash,
       writtenFiles,
     })
@@ -338,8 +352,10 @@ async function writeGlobalCSSArtifact(
       hash: written.hash,
       href: written.href,
       icons: written.icons,
+      ...(written.split ? { split: written.split } : {}),
     }
   }
+  splitter?.report()
 
   await mkdir(dirname(manifestFile), { recursive: true })
   await atomicWriteFile(
@@ -401,6 +417,7 @@ async function writePageCSSArtifact(
   const globalIcons = mergeCatalogInputs(...globalEntries.map(([, entry]) => getStaticEntryIcons(entry)))
   const global: WrittenCSSFile[] = []
   const pages: Record<string, WrittenCSSFile[]> = {}
+  const splitter = createPaintSplitter(options)
   const writtenFiles = new Map<string, string>()
   const writtenByHash = new Map<string, WrittenCSSFile>()
   const allowlist = await writeAllowlistCSSArtifact({
@@ -440,12 +457,14 @@ async function writePageCSSArtifact(
       output,
       priority: entry.priority,
       publicPath,
+      split: entry.priority ? undefined : splitter,
       writtenByHash,
       writtenFiles,
     })
 
     pages[entryName] = written ? [written] : []
   }
+  splitter?.report()
 
   await mkdir(dirname(manifestFile), { recursive: true })
   const pageRoutes = getPageModePageRoutes(Object.keys(pages))
@@ -634,10 +653,11 @@ async function writeCSSLayer(
     priority?: boolean
     render: IconCSSRenderer
     publicPath: string
+    split?: PaintSplitter
     writtenByHash: Map<string, WrittenCSSFile>
     writtenFiles: Map<string, string>
   },
-) {
+): Promise<WrittenCSSFile | undefined> {
   const css = input.render(input.icons)
   const icons = countIcons(input.icons)
 
@@ -645,34 +665,129 @@ async function writeCSSLayer(
     return
   }
 
-  const hash = createHash('sha256')
+  const hash = hashCSS(css)
+  const written = await writeDedupedCSSFile({ ...input, css, hash, icons })
+  const split = input.split
+    ? await writeSplitCSSFiles({ ...input, css, split: input.split })
+    : undefined
+
+  return {
+    file: written.file,
+    hash: written.hash,
+    href: written.href,
+    icons,
+    priority: input.priority || undefined,
+    ...(split ? { split } : {}),
+  }
+}
+
+async function writeDedupedCSSFile(
+  input: {
+    css: string
+    cwd: string
+    hash: string
+    icons: number
+    output: string
+    publicPath: string
+    writtenByHash: Map<string, WrittenCSSFile>
+    writtenFiles: Map<string, string>
+  },
+) {
+  const cached = input.writtenByHash.get(input.hash)
+
+  if (cached) {
+    return cached
+  }
+
+  const written = await writeCSSFile(input)
+
+  input.writtenByHash.set(input.hash, written)
+  input.writtenFiles.set(input.hash, resolve(input.cwd, formatHashedOutput(input.output, input.hash)))
+
+  return written
+}
+
+async function writeSplitCSSFiles(
+  input: {
+    css: string
+    cwd: string
+    output: string
+    publicPath: string
+    split: PaintSplitter
+    writtenByHash: Map<string, WrittenCSSFile>
+    writtenFiles: Map<string, string>
+  },
+): Promise<WrittenCSSFile['split']> {
+  const { layout, paint } = input.split.split(input.css)
+
+  // A layer with nothing to defer (or nothing to block on) is not split;
+  // adapters then load the unsplit file.
+  if (!layout || !paint) {
+    return undefined
+  }
+
+  const [layoutFile, paintFile] = await Promise.all([layout, paint].map((css) =>
+    writeDedupedCSSFile({
+      ...input,
+      css,
+      hash: hashCSS(css),
+      icons: 0,
+    })))
+
+  return {
+    layout: pickFileRef(layoutFile!),
+    paint: pickFileRef(paintFile!),
+  }
+}
+
+function pickFileRef(file: WrittenCSSFileRef): WrittenCSSFileRef {
+  return {
+    file: file.file,
+    hash: file.hash,
+    href: file.href,
+  }
+}
+
+interface PaintSplitter {
+  split: (css: string) => { layout: string, paint: string }
+  /** Warn once about custom properties kept in the blocking layout CSS. */
+  report: () => void
+}
+
+function createPaintSplitter(
+  options: IconcatCSSArtifactOptions,
+): PaintSplitter | undefined {
+  if (!options.splitPaint) {
+    return undefined
+  }
+
+  const unknown = new Set<string>()
+
+  return {
+    split(css) {
+      const result = splitIconCSS(css, { varName: options.varName })
+      result.unknownCustomProperties.forEach((prop) => unknown.add(prop))
+      return result
+    },
+    report() {
+      if (!unknown.size) {
+        return
+      }
+
+      consola.withTag('iconcat').warn(
+        `splitPaint kept unknown custom properties in the blocking layout CSS: ${
+          [...unknown].sort().join(', ')
+        }. Set \`varName\` if one of them carries the icon SVG.`,
+      )
+    },
+  }
+}
+
+function hashCSS(css: string) {
+  return createHash('sha256')
     .update(css)
     .digest('hex')
     .slice(0, 10)
-  const cached = input.writtenByHash.get(hash)
-
-  if (cached) {
-    return {
-      ...cached,
-      priority: input.priority || undefined,
-    }
-  }
-
-  const written = await writeCSSFile({
-    cwd: input.cwd,
-    css,
-    icons,
-    output: input.output,
-    publicPath: input.publicPath,
-  })
-
-  input.writtenByHash.set(hash, written)
-  input.writtenFiles.set(hash, resolve(input.cwd, formatHashedOutput(input.output, hash)))
-
-  return {
-    ...written,
-    priority: input.priority || undefined,
-  }
 }
 
 async function writeAllowlistCSSArtifact(

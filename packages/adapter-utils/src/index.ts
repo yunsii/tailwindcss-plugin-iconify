@@ -13,12 +13,18 @@ import type {
 } from './manifest'
 
 export {
+  ICONCAT_DEFERRED_CSS_ATTRIBUTE,
+  iconcatDeferredCSSLoaderScript,
+  loadIconcatDeferredCSS,
+} from './deferred-css'
+export {
   getIconcatAllowlistCSSHrefsForIcons,
   getIconcatAllowlistCSSHrefsFromManifest,
   getIconcatAllowlistManifestFiles,
   getIconcatCSSHref,
   getIconcatCSSHrefs,
   getIconcatCSSHrefsFromManifest,
+  getIconcatCSSLinksFromManifest,
   getIconcatEntryCSSHref,
   getIconcatManifestFiles,
   getIconcatPageCSSFiles,
@@ -34,12 +40,17 @@ export {
   resolveIconcatPageEntryFromManifest,
   resolveIconcatPageEntryFromManifestOrThrow,
   resolveManifestFile,
+  toIconcatCSSLinks,
 } from './manifest'
 export type {
   IconcatCSSAllowlistManifest,
+  IconcatCSSLink,
+  IconcatCSSLinkOptions,
   IconcatCSSManifest,
   IconcatCSSManifestEntry,
   IconcatCSSManifestFile,
+  IconcatCSSManifestFileRef,
+  IconcatCSSSplitFiles,
   IconcatPageRoute,
   ReadIconcatManifestOptions,
 } from './manifest'

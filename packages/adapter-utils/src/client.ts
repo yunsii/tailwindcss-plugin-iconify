@@ -4,6 +4,12 @@ import {
 
 import type { IconcatCSSManifest } from './index'
 
+export {
+  ICONCAT_DEFERRED_CSS_ATTRIBUTE,
+  iconcatDeferredCSSLoaderScript,
+  loadIconcatDeferredCSS,
+} from './deferred-css'
+
 export interface EnsureIconcatIconsOptions {
   document?: Document
   manifest?: IconcatCSSManifest

@@ -45,6 +45,16 @@
         "types": "./dist/client.d.cts",
         "default": "./dist/client.cjs"
       }
+    },
+    "./deferred-css": {
+      "import": {
+        "types": "./dist/deferred-css.d.mts",
+        "default": "./dist/deferred-css.mjs"
+      },
+      "require": {
+        "types": "./dist/deferred-css.d.cts",
+        "default": "./dist/deferred-css.cjs"
+      }
     }
   },
   "main": "./dist/index.mjs",
