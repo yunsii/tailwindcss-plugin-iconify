@@ -8,9 +8,14 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+.iconcat
+.next
+**/public/iconcat
+.turbo
 dist
 dist-ssr
-dist-docs
+.source
+tsconfig.tsbuildinfo
 *.local
 
 # Editor directories and files

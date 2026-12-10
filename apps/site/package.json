@@ -1,0 +1,40 @@
+{
+  "name": "@iconcat/site",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "pnpm run extract && pnpm run install-iconcat-css && next build",
+    "dev": "next dev",
+    "extract": "node ../../scripts/run-iconcat.mjs extract",
+    "install-iconcat-css": "node scripts/install-iconcat-css.mjs",
+    "typecheck": "next typegen && tsgo --noEmit"
+  },
+  "dependencies": {
+    "@iconcat/example-fixtures": "workspace:*",
+    "@iconcat/next": "workspace:*",
+    "@iconcat/tailwind": "workspace:*",
+    "@iconify/utils": "^2.3.0",
+    "@monaco-editor/react": "^4.7.0",
+    "fumadocs-mdx": "^15.0.13",
+    "fumadocs-ui": "^16.10.6",
+    "mermaid": "^11.16.0",
+    "monaco-editor": "^0.55.1",
+    "next": "^16.2.10",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@iconify-json/line-md": "^1.2.1",
+    "@iconify-json/logos": "^1.2.11",
+    "@iconify-json/mdi": "^1.2.0",
+    "@iconify-json/mdi-light": "^1.2.0",
+    "@iconify-json/svg-spinners": "^1.2.0",
+    "@tailwindcss/postcss": "^4.3.2",
+    "@types/mdx": "^2.0.14",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "iconcat": "workspace:*",
+    "tailwindcss": "^4.3.2"
+  }
+}

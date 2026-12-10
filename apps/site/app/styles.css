@@ -1,0 +1,221 @@
+@import 'tailwindcss';
+@config '../tailwind.config.ts';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+@import 'fumadocs-ui/css/emerald.css';
+
+@source './';
+@source '../components';
+@source '../lib';
+
+@theme inline {
+  --breakpoint-mobile: 47.5rem;
+  --breakpoint-tablet: 57.5rem;
+  --color-background: var(--color-fd-background);
+  --color-foreground: var(--color-fd-foreground);
+  --color-primary: var(--color-fd-primary);
+  --color-primary-foreground: var(--color-fd-primary-foreground);
+  --color-border: var(--color-fd-border);
+  --color-accent: var(--color-fd-accent);
+  --color-muted: var(--color-fd-muted);
+  --color-muted-foreground: var(--color-fd-muted-foreground);
+  --color-card: var(--color-fd-card);
+  --color-iconcat-line: var(--iconcat-line);
+  --color-iconcat-gold: var(--iconcat-gold);
+  --color-iconcat-blue: var(--iconcat-blue);
+  --font-sans: var(--iconcat-font-sans), var(--iconcat-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--iconcat-font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --color-fd-background: hsl(172, 42%, 98%);
+  --color-fd-foreground: hsl(175, 38%, 13%);
+  --color-fd-primary: hsl(174, 72%, 27%);
+  --color-fd-primary-foreground: hsl(170, 80%, 98%);
+  --color-fd-border: hsl(174, 28%, 83%);
+  --color-fd-ring: hsl(181, 74%, 42%);
+  --color-fd-accent: hsl(188, 44%, 92%);
+  --color-fd-accent-foreground: hsl(178, 45%, 18%);
+  --color-fd-muted: hsl(174, 28%, 94%);
+  --color-fd-muted-foreground: hsl(177, 18%, 42%);
+  --color-fd-secondary: hsl(35, 58%, 92%);
+  --color-fd-secondary-foreground: hsl(29, 48%, 18%);
+  --color-fd-card: hsl(0, 0%, 100%);
+  --color-fd-card-foreground: hsl(175, 38%, 13%);
+  --color-fd-popover: hsl(0, 0%, 100%);
+  --color-fd-popover-foreground: hsl(175, 38%, 13%);
+  --iconcat-ink: #0d3c35;
+  --iconcat-blue: #266a8f;
+  --iconcat-gold: #bf7f2f;
+  --iconcat-line: color-mix(in oklab, var(--color-fd-border) 82%, transparent);
+  --default-font-family: var(--font-sans);
+  --default-mono-font-family: var(--font-mono);
+}
+
+.dark {
+  --color-fd-background: hsl(188, 36%, 7%);
+  --color-fd-foreground: hsl(172, 42%, 92%);
+  --color-fd-primary: hsl(170, 78%, 58%);
+  --color-fd-primary-foreground: hsl(188, 40%, 8%);
+  --color-fd-border: hsla(172, 42%, 55%, 0.24);
+  --color-fd-ring: hsl(170, 78%, 58%);
+  --color-fd-accent: hsl(191, 30%, 16%);
+  --color-fd-accent-foreground: hsl(170, 66%, 82%);
+  --color-fd-muted: hsl(190, 28%, 12%);
+  --color-fd-muted-foreground: hsl(172, 22%, 66%);
+  --color-fd-secondary: hsl(33, 34%, 16%);
+  --color-fd-secondary-foreground: hsl(35, 60%, 82%);
+  --color-fd-card: hsl(188, 34%, 9%);
+  --color-fd-card-foreground: hsl(172, 42%, 92%);
+  --color-fd-popover: hsl(188, 34%, 8%);
+  --color-fd-popover-foreground: hsl(172, 42%, 92%);
+  --iconcat-ink: #79f0d9;
+  --iconcat-blue: #8bc7ef;
+  --iconcat-gold: #f3c982;
+}
+
+html {
+  --font-sans:
+    var(--iconcat-font-sans), var(--iconcat-font-cjk), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
+  --font-mono: var(--iconcat-font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: var(--color-fd-background);
+}
+
+body {
+  color: var(--color-fd-foreground);
+  background:
+    radial-gradient(circle at 16% 0%, color-mix(in oklab, var(--color-fd-primary) 12%, transparent), transparent 28rem),
+    linear-gradient(180deg, color-mix(in oklab, var(--color-fd-accent) 34%, transparent), transparent 24rem),
+    var(--color-fd-background);
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  font-family:
+    var(--iconcat-font-sans),
+    var(--iconcat-font-cjk),
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}
+
+body:has(.home-shell) #nd-nav {
+  border-bottom: 1px solid transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.prose :where(:not(pre) > code):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--color-fd-accent) 72%, transparent);
+  font-family: var(--iconcat-font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.prose :where(:not(pre) > code):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  padding: 2px 4px;
+}
+
+.prose :where(pre code):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+figure.shiki :where(pre code .line) {
+  min-height: 1lh;
+}
+
+figure.iconcat-text-codeblock :where(pre) {
+  width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+figure.iconcat-text-codeblock :where(code) {
+  white-space: inherit;
+}
+
+figure.iconcat-text-codeblock :where(code .line) {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+figure.iconcat-text-codeblock :where(code .line > span) {
+  display: inline;
+}
+
+.iconcat-text-codeblock-viewport {
+  overflow-x: hidden;
+}
+
+.mermaid-preview-open {
+  overflow: hidden;
+}
+
+[class^='icon-['],
+[class*=' icon-['] {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+  background-color: currentColor;
+  vertical-align: -0.125em;
+}
+
+.mermaid-viewport *,
+.mermaid-viewport[data-dragging='true'] * {
+  user-select: none;
+}
+
+.mermaid-canvas svg {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+}
+
+.css-editor-shell {
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 1px solid var(--iconcat-line);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--color-fd-card) 86%, transparent);
+}
+
+.css-editor-fallback {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--color-fd-muted-foreground);
+  font-size: 13px;
+}
+
+#nd-sidebar {
+  background: color-mix(in oklab, var(--color-fd-background) 88%, transparent);
+}
+
+.docs-shell #nd-docs-layout {
+  --fd-layout-width: 1372px;
+}
+
+.docs-shell #nd-sidebar > :first-child,
+.docs-shell #nd-sidebar > :last-child {
+  display: none;
+}
+
+.prose :where(a):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  color: var(--color-fd-primary);
+  text-decoration-color: color-mix(in oklab, var(--color-fd-primary) 32%, transparent);
+}
+
+@media (max-width: 760px) {
+  .css-editor-shell {
+    height: min(58dvh, 520px);
+    min-height: 360px;
+  }
+}

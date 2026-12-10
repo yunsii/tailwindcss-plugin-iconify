@@ -1,2 +1,8 @@
+packages:
+  - 'packages/*'
+  - 'fixtures/*'
+  - 'apps/*'
+  - 'examples/*'
+
 onlyBuiltDependencies:
   - '@typescript/native-preview'

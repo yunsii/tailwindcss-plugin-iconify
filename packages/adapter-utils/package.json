@@ -1,0 +1,77 @@
+{
+  "name": "@iconcat/adapter-utils",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Shared adapter utilities for Iconcat framework integrations.",
+  "author": "Yuns <yuns.xie@qq.com>",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./manifest": {
+      "import": {
+        "types": "./dist/manifest.d.mts",
+        "default": "./dist/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/manifest.d.cts",
+        "default": "./dist/manifest.cjs"
+      }
+    },
+    "./next-app-router": {
+      "import": {
+        "types": "./dist/next-app-router.d.mts",
+        "default": "./dist/next-app-router.mjs"
+      },
+      "require": {
+        "types": "./dist/next-app-router.d.cts",
+        "default": "./dist/next-app-router.cjs"
+      }
+    },
+    "./client": {
+      "import": {
+        "types": "./dist/client.d.mts",
+        "default": "./dist/client.mjs"
+      },
+      "require": {
+        "types": "./dist/client.d.cts",
+        "default": "./dist/client.cjs"
+      }
+    },
+    "./deferred-css": {
+      "import": {
+        "types": "./dist/deferred-css.d.mts",
+        "default": "./dist/deferred-css.mjs"
+      },
+      "require": {
+        "types": "./dist/deferred-css.d.cts",
+        "default": "./dist/deferred-css.cjs"
+      }
+    }
+  },
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsgo --noEmit"
+  },
+  "devDependencies": {
+    "vite": "^8.1.0"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  }
+}

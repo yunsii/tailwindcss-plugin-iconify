@@ -1,0 +1,159 @@
+{
+  "name": "@iconcat/tailwind",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Tailwind adapter for Iconcat, powered by Iconify.",
+  "author": "Yuns <yuns.xie@qq.com>",
+  "license": "MIT",
+  "funding": [
+    "https://opencollective.com/yuns",
+    "https://afdian.net/@yunslove"
+  ],
+  "homepage": "https://github.com/yunsii/tailwindcss-plugin-iconify#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yunsii/tailwindcss-plugin-iconify",
+    "directory": "packages/tailwind"
+  },
+  "bugs": "https://github.com/yunsii/tailwindcss-plugin-iconify/issues",
+  "keywords": [
+    "tailwindcss",
+    "tailwindcss-plugin",
+    "iconify",
+    "iconcat"
+  ],
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/plugin.d.mts",
+        "default": "./dist/plugin.mjs"
+      },
+      "require": {
+        "types": "./dist/plugin.d.cts",
+        "default": "./dist/plugin.cjs"
+      }
+    },
+    "./plugin": {
+      "import": {
+        "types": "./dist/runtime.d.mts",
+        "default": "./dist/runtime.mjs"
+      },
+      "require": {
+        "types": "./dist/runtime.d.cts",
+        "default": "./dist/runtime.cjs"
+      }
+    },
+    "./catalog-css": {
+      "import": {
+        "types": "./dist/catalog-css.d.mts",
+        "default": "./dist/catalog-css.mjs"
+      },
+      "require": {
+        "types": "./dist/catalog-css.d.cts",
+        "default": "./dist/catalog-css.cjs"
+      }
+    },
+    "./config": {
+      "import": {
+        "types": "./dist/config.d.mts",
+        "default": "./dist/config.mjs"
+      },
+      "require": {
+        "types": "./dist/config.d.cts",
+        "default": "./dist/config.cjs"
+      }
+    },
+    "./*": "./*",
+    "./local-icon-sets": {
+      "import": {
+        "types": "./dist/extensions/local-icon-sets.d.mts",
+        "default": "./dist/extensions/local-icon-sets.mjs"
+      },
+      "require": {
+        "types": "./dist/extensions/local-icon-sets.d.cts",
+        "default": "./dist/extensions/local-icon-sets.cjs"
+      }
+    },
+    "./figma-icon-sets": {
+      "import": {
+        "types": "./dist/extensions/figma-icon-sets/index.d.mts",
+        "default": "./dist/extensions/figma-icon-sets/index.mjs"
+      },
+      "require": {
+        "types": "./dist/extensions/figma-icon-sets/index.d.cts",
+        "default": "./dist/extensions/figma-icon-sets/index.cjs"
+      }
+    },
+    "./figma-icon-sets/node": {
+      "import": {
+        "types": "./dist/extensions/figma-icon-sets/node.d.mts",
+        "default": "./dist/extensions/figma-icon-sets/node.mjs"
+      },
+      "require": {
+        "types": "./dist/extensions/figma-icon-sets/node.d.cts",
+        "default": "./dist/extensions/figma-icon-sets/node.cjs"
+      }
+    }
+  },
+  "main": "./dist/plugin.mjs",
+  "module": "./dist/plugin.mjs",
+  "types": "./dist/plugin.d.mts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run --config vitest.config.ts",
+    "test:ui": "vitest --config vitest.config.ts --ui",
+    "coverage": "vitest run --config vitest.config.ts --coverage",
+    "typecheck": "tsgo --noEmit --rootDir ../.."
+  },
+  "peerDependencies": {
+    "@tailwindcss/node": "^4.0.0",
+    "tailwindcss": ">=3"
+  },
+  "peerDependenciesMeta": {
+    "@tailwindcss/node": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@iconcat/adapter-utils": "workspace:*",
+    "@iconcat/core": "workspace:*",
+    "@iconify/tools": "^4.1.2",
+    "@iconify/types": "^2.0.0",
+    "@iconify/utils": "^2.3.0",
+    "consola": "^3.2.3",
+    "cross-fetch": "^4.0.0",
+    "fs-extra": "^11.2.0",
+    "pathe": "^1.1.2",
+    "postcss": "^8.4.47"
+  },
+  "devDependencies": {
+    "@iconify-json/line-md": "^1.2.1",
+    "@iconify-json/logos": "^1.2.11",
+    "@iconify-json/mdi": "^1.2.0",
+    "@iconify-json/mdi-light": "^1.2.0",
+    "@iconify-json/svg-spinners": "^1.2.0",
+    "@types/fs-extra": "^11.0.4",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@types/react-test-renderer": "^19.1.0",
+    "@vitejs/plugin-react": "^6.0.3",
+    "@vitest/coverage-v8": "^2.1.1",
+    "@vitest/ui": "^2.1.1",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "react-test-renderer": "^19.2.7",
+    "tailwindcss": "^3.4.11",
+    "tslib": "^2.7.0",
+    "unplugin-auto-import": "^0.18.3",
+    "vite": "^8.1.0",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^2.1.1"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  }
+}

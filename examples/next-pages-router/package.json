@@ -1,0 +1,30 @@
+{
+  "name": "@iconcat/example-next-pages-router",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "pnpm run extract && pnpm run install-iconcat-css && next build",
+    "dev": "next dev",
+    "extract": "node ../../scripts/run-iconcat.mjs extract",
+    "install-iconcat-css": "node scripts/install-iconcat-css.mjs",
+    "typecheck": "tsgo --noEmit"
+  },
+  "dependencies": {
+    "@iconcat/example-fixtures": "workspace:*",
+    "@iconcat/next": "workspace:*",
+    "@iconcat/presets": "workspace:*",
+    "@iconcat/tailwind": "workspace:*",
+    "iconcat": "workspace:*",
+    "next": "^16.2.10",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.11"
+  }
+}

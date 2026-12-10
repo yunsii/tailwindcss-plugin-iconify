@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "icons": {
+    "mdi-light": [
+      "chart-line",
+      "settings",
+      "layers",
+      "account",
+      "bell"
+    ],
+    "logos": [
+      "figma",
+      "react",
+      "vue",
+      "typescript-icon"
+    ]
+  },
+  "entries": {
+    "src/app/layout.tsx": {
+      "classNames": {
+        "mdi-light:settings": [
+          "icon-[mdi-light--settings]"
+        ]
+      },
+      "scope": "global",
+      "icons": {
+        "mdi-light": [
+          "settings"
+        ]
+      }
+    },
+    "src/app/page.tsx": {
+      "allowlistIcons": {
+        "mdi-light": [
+          "account",
+          "bell"
+        ],
+        "logos": [
+          "react",
+          "vue"
+        ]
+      },
+      "classNames": {
+        "mdi-light:chart-line": [
+          "hover:icon-[mdi-light--chart-line]"
+        ],
+        "mdi-light:settings": [
+          "icon-[mdi-light--settings]"
+        ]
+      },
+      "icons": {
+        "mdi-light": [
+          "chart-line",
+          "settings"
+        ],
+        "logos": [
+          "react",
+          "vue"
+        ]
+      }
+    },
+    "src/app/settings/page.tsx": {
+      "classNames": {
+        "logos:figma": [
+          "focus:icon-[logos--figma]"
+        ],
+        "logos:typescript-icon": [
+          "icon-[logos--typescript-icon]"
+        ],
+        "mdi-light:layers": [
+          "icon-mdi-light--layers"
+        ],
+        "mdi-light:settings": [
+          "icon-[mdi-light--settings]"
+        ]
+      },
+      "icons": {
+        "mdi-light": [
+          "layers",
+          "settings"
+        ],
+        "logos": [
+          "figma",
+          "typescript-icon"
+        ]
+      }
+    }
+  }
+}

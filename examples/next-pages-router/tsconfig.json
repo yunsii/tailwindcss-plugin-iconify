@@ -1,0 +1,75 @@
+{
+  "compilerOptions": {
+    "incremental": true,
+    "target": "ESNext",
+    "jsx": "react-jsx",
+    "lib": [
+      "DOM",
+      "DOM.Iterable",
+      "ESNext"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "paths": {
+      "iconcat": [
+        "../../packages/cli/src/index.ts"
+      ],
+      "iconcat/runtime": [
+        "../../packages/cli/src/runtime.ts"
+      ],
+      "@iconcat/next": [
+        "../../packages/next/src"
+      ],
+      "@iconcat/next/pages-router": [
+        "../../packages/next/src/pages-router.tsx"
+      ],
+      "@iconcat/adapter-utils": [
+        "../../packages/adapter-utils/src"
+      ],
+      "@iconcat/core": [
+        "../../packages/core/src"
+      ],
+      "@iconcat/extractor": [
+        "../../packages/extractor/src"
+      ],
+      "@iconcat/tailwind": [
+        "../../packages/tailwind/src/plugin.ts"
+      ],
+      "@iconcat/tailwind/catalog-css": [
+        "../../packages/tailwind/src/catalog-css.ts"
+      ],
+      "@iconcat/tailwind/config": [
+        "../../packages/tailwind/src/config.ts"
+      ],
+      "@iconcat/presets": [
+        "../../packages/presets/src"
+      ],
+      "@iconcat/example-fixtures": [
+        "../../fixtures/example-fixtures/src"
+      ],
+      "@iconcat/example-fixtures/*": [
+        "../../fixtures/example-fixtures/src/*"
+      ]
+    },
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ]
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}
